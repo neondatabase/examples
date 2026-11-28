@@ -22,6 +22,14 @@
 			"website": "https://www.context.dev/"
 		},
 		{
+			"id": "improve-text",
+			"provider": "Neon",
+			"title": "Rewrite, proofread, and translate text with AI",
+			"description": "Rewrite, proofread, shorten, simplify, translate, and summarize text through AI Gateway, streamed back to the caller. Each route requires a Managed Better Auth JWT.",
+			"path": "improve-text/template.json",
+			"categories": ["first-party"]
+		},
+		{
 			"id": "image-analysis",
 			"provider": "Neon",
 			"title": "Image analysis with AI Gateway",
