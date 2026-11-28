@@ -1,0 +1,33 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "delete-old-data",
+	"provider": "Neon",
+	"title": "Delete old rows on a schedule",
+	"description": "On a schedule, delete rows older than a retention period from the tables you list, in batches, and optionally archive each batch to Object Storage first.",
+	"categories": ["storage", "observability"],
+	"layout": "router",
+	"dependencies": [
+		"@aws-sdk/client-s3@3.1156.0",
+		"@neon/functions@0.11.0",
+		"@types/pg@8.23.1",
+		"hono@4.13.18",
+		"pg@8.23.1"
+	],
+	"environment": [
+		{
+			"name": "PURGE_FUNCTION_TOKEN",
+			"description": "A random token of at least 32 characters, for example from openssl rand -hex 32, that callers send as Authorization: Bearer <token> to POST /purge. Neon Function URLs are public, so the function requires it."
+		},
+		{
+			"name": "RETENTION_DAYS",
+			"description": "How many days of rows to keep. Rows older than this are deleted. A whole number from 1 to 3650. Defaults to 30 when empty.",
+			"required": false
+		},
+		{
+			"name": "ARCHIVE_BEFORE_DELETE",
+			"description": "Set to true to write each batch to the archives bucket as JSON Lines before it is deleted. Leave empty or set to false to delete without archiving.",
+			"required": false
+		}
+	],
+	"features": ["postgres", "object-storage", { "id": "function-triggers", "types": ["schedule"] }]
+}
