@@ -341,6 +341,14 @@
 			"description": "Coding agents in Freestyle VMs fix Sentry errors, implement GitHub issues, and review pull requests, run by a cron trigger on one Neon Function with an MCP server.",
 			"path": "software-factory/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "handle-form-submissions",
+			"provider": "Neon",
+			"title": "Store form submissions and notify Slack",
+			"description": "Validate contact or waitlist form posts, block honeypot and flood traffic, store each submission in Postgres, and post it to a Slack channel.",
+			"path": "handle-form-submissions/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
