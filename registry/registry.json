@@ -341,6 +341,16 @@
 			"description": "Coding agents in Freestyle VMs fix Sentry errors, implement GitHub issues, and review pull requests, run by a cron trigger on one Neon Function with an MCP server.",
 			"path": "software-factory/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "convert-images",
+			"provider": "Neon",
+			"title": "Convert uploads to WebP for faster pages",
+			"description": "A storage trigger converts each uploaded JPEG or PNG to WebP, saves it next to the original in an Object Storage bucket, and records both sizes in Postgres.",
+			"path": "convert-images/template.json",
+			"categories": [
+				"first-party"
+			]
 		}
 	]
 }
