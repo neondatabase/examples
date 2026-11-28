@@ -325,6 +325,14 @@
 			"categories": ["partner"],
 			"logo": "https://autosend.com/favicon_32.png",
 			"website": "https://autosend.com/"
+		},
+		{
+			"id": "resize-images",
+			"provider": "Neon",
+			"title": "Resize images to fit your layout",
+			"description": "Resize an image from an Object Storage bucket to the width and height you ask for, cache the result in the bucket, and return it.",
+			"path": "resize-images/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
