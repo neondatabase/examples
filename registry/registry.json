@@ -325,6 +325,14 @@
 			"categories": ["partner"],
 			"logo": "https://autosend.com/favicon_32.png",
 			"website": "https://autosend.com/"
+		},
+		{
+			"id": "make-thumbnails",
+			"provider": "Neon",
+			"title": "Make thumbnails for uploaded images",
+			"description": "A storage trigger writes WebP thumbnails at set widths for each image uploaded to an Object Storage bucket, and records each thumbnail in Postgres.",
+			"path": "make-thumbnails/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
