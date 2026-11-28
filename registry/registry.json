@@ -341,6 +341,16 @@
 			"description": "Coding agents in Freestyle VMs fix Sentry errors, implement GitHub issues, and review pull requests, run by a cron trigger on one Neon Function with an MCP server.",
 			"path": "software-factory/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "make-thumbnails",
+			"provider": "Neon",
+			"title": "Make thumbnails for uploaded images",
+			"description": "A storage trigger writes WebP thumbnails at set widths for each image uploaded to an Object Storage bucket, and records each thumbnail in Postgres.",
+			"path": "make-thumbnails/template.json",
+			"categories": [
+				"first-party"
+			]
 		}
 	]
 }

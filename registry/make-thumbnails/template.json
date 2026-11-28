@@ -1,0 +1,22 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "make-thumbnails",
+	"provider": "Neon",
+	"title": "Make thumbnails for uploaded images",
+	"description": "A storage trigger writes WebP thumbnails at set widths for each image uploaded to an Object Storage bucket, and records each thumbnail in Postgres.",
+	"categories": ["storage"],
+	"layout": "router",
+	"dependencies": [
+		"@aws-sdk/client-s3@3.1156.0",
+		"@neon/functions@0.11.0",
+		"@types/pg@8.23.1",
+		"hono@4.13.18",
+		"pg@8.23.1",
+		"sharp@0.35.5"
+	],
+	"features": [
+		"object-storage",
+		"postgres",
+		{ "id": "function-triggers", "types": ["storage_object_created"] }
+	]
+}
