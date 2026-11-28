@@ -341,6 +341,14 @@
 			"description": "Coding agents in Freestyle VMs fix Sentry errors, implement GitHub issues, and review pull requests, run by a cron trigger on one Neon Function with an MCP server.",
 			"path": "software-factory/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "send-welcome-email",
+			"provider": "Neon",
+			"title": "Send a welcome email with Resend",
+			"description": "Handle the Managed Better Auth user.created webhook, send one welcome email per user through Resend, and record each send in Postgres.",
+			"path": "send-welcome-email/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
