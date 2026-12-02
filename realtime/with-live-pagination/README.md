@@ -37,7 +37,7 @@ Running setup again preserves existing tasks.
 
 ## Read the APIs
 
-- `web/src/pagination.ts`: subscription and ordering/page loading.
+- `web/src/pagination.ts`: initial sealing through `sealer`, ordering and page loading.
 - `src/queries.ts`: authorized unordered parent and server subset sealer.
 - `web/src/transport.ts`: typed Hono RPC plus `createQuerySealer`.
 - `src/server.ts`: the application's sealing route and Postgres mutations.
