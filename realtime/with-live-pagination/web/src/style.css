@@ -1,0 +1,268 @@
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  color: #15372e;
+  background: #f4f7f5;
+  font-synthesis: none;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+input,
+select {
+  font: inherit;
+}
+button,
+select {
+  cursor: pointer;
+}
+button {
+  border: 1px solid #cbdad2;
+  border-radius: 8px;
+  background: white;
+  padding: 9px 13px;
+  color: #15372e;
+}
+button:hover {
+  background: #eaf5ee;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.primary {
+  background: #175d46;
+  color: white;
+  border-color: #175d46;
+}
+a {
+  color: #146846;
+}
+header {
+  padding: 24px 36px;
+  border-bottom: 1px solid #dbe5df;
+  background: white;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+header strong {
+  font-size: 18px;
+}
+header span {
+  color: #688175;
+  font-size: 13px;
+  margin-left: 12px;
+}
+main {
+  max-width: 1600px;
+  margin: auto;
+  padding: 32px;
+}
+h1 {
+  font-size: 32px;
+  letter-spacing: -1px;
+  margin: 0 0 8px;
+}
+p {
+  color: #61796d;
+  line-height: 1.5;
+}
+.intro {
+  margin-bottom: 24px;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(480px, 1.2fr) minmax(380px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.panel {
+  background: white;
+  border: 1px solid #dbe5df;
+  border-radius: 14px;
+  padding: 22px;
+  box-shadow: 0 3px 15px #15372e04;
+}
+.toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: end;
+  flex-wrap: wrap;
+  margin: 20px 0;
+}
+label {
+  font-size: 12px;
+  font-weight: 600;
+  display: grid;
+  gap: 7px;
+  color: #61796d;
+}
+select,
+input {
+  padding: 10px 12px;
+  background: white;
+  border: 1px solid #cbdad2;
+  border-radius: 8px;
+  color: #15372e;
+}
+form {
+  display: flex;
+  gap: 8px;
+  margin: 18px 0;
+}
+form input {
+  flex: 1;
+  min-width: 120px;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.stat {
+  padding: 14px;
+  background: #f2f7f4;
+  border-radius: 10px;
+}
+.stat strong {
+  display: block;
+  font-size: 24px;
+  font-weight: 600;
+}
+.stat span {
+  font-size: 12px;
+  color: #61796d;
+}
+.live {
+  font-size: 12px;
+  color: #14804a;
+}
+.live:before {
+  content: '●';
+  margin-right: 7px;
+}
+.task {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: center;
+  border-bottom: 1px solid #edf2ee;
+  padding: 15px 0;
+}
+.task:last-child {
+  border: 0;
+}
+.task-title {
+  font-size: 14px;
+  font-weight: 550;
+}
+.task.done .task-title {
+  text-decoration: line-through;
+  color: #7d8d83;
+}
+.meta {
+  display: flex;
+  gap: 10px;
+  color: #6a8073;
+  font-size: 12px;
+  margin-top: 6px;
+}
+.actions {
+  display: flex;
+  gap: 6px;
+}
+.actions button {
+  font-size: 12px;
+  padding: 6px 9px;
+}
+.error {
+  background: #fff0ed;
+  border: 1px solid #efb4a6;
+  color: #8b3320;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 12px 0;
+}
+.error:empty {
+  display: none;
+}
+.footer {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 18px;
+}
+.footer span {
+  font-size: 13px;
+  color: #6a8073;
+}
+h2 {
+  font-size: 16px;
+  margin: 0 0 14px;
+}
+details {
+  border-top: 1px solid #e0e8e2;
+  padding-top: 16px;
+  margin-top: 16px;
+}
+summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+pre {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  background: #10271f;
+  color: #d8eee0;
+  padding: 18px;
+  border-radius: 10px;
+  overflow: auto;
+  max-height: 540px;
+  white-space: pre;
+  margin-top: 14px;
+}
+.empty {
+  padding: 40px;
+  text-align: center;
+  color: #718579;
+}
+aside {
+  position: sticky;
+  top: 20px;
+}
+.caption {
+  font-size: 12px;
+}
+.badge {
+  font-size: 11px;
+  padding: 3px 7px;
+  background: #e9f5ee;
+  color: #277348;
+  border-radius: 4px;
+}
+@media (max-width: 1000px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  main {
+    padding: 20px;
+  }
+  aside {
+    position: static;
+  }
+  header {
+    padding: 18px 20px;
+  }
+}
+
+#tasks {
+  max-height: 42vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
