@@ -325,6 +325,14 @@
 			"categories": ["partner"],
 			"logo": "https://autosend.com/favicon_32.png",
 			"website": "https://autosend.com/"
+		},
+		{
+			"id": "durable-streams",
+			"provider": "Neon",
+			"title": "Durable Streams server",
+			"description": "Run a resumable streaming API with durable replay, live updates, and sealed history in Object Storage, using @neon/durable-streams.",
+			"path": "durable-streams/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
