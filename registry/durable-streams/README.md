@@ -1,10 +1,8 @@
 # Durable Streams server
 
-Run your own [Durable Streams](https://durablestreams.com/) server in a Neon Function with [`@neon/durable-streams`](https://github.com/neondatabase/neon-pkgs/tree/main/packages/durable-streams). Writers append to a URL; readers replay its history and follow new output from a saved offset. The same server works with any compatible client, including the Durable Streams AI SDK transports.
+Run your own [Durable Streams](https://durablestreams.com/) server in a Neon Function with [`@neon/durable-streams`](https://www.npmjs.com/package/@neon/durable-streams). Writers append to a URL; readers replay its history and follow new output from a saved offset. The same server works with any compatible client, including the Durable Streams AI SDK transports.
 
 Postgres commits and orders new appends, Realtime carries committed payloads to live readers, and Object Storage holds sealed history. The template provides bearer-key authentication, authenticated health checks, and scheduled maintenance. It does not run a model or an agent.
-
-> **Development prerequisite:** `@neon/durable-streams@0.0.1` is not published yet. The normal install command below requires that release and this template to be merged into the catalog. To test this branch, use `NEON_FUNCTION_REGISTRY_DIR=/path/to/examples/registry neon functions new durable-streams --slug durablestreams --no-install`, then install locally packed Durable Streams and Realtime packages from the same `neon-pkgs` checkout, following the library README. Do not merge this catalog entry before its pinned dependencies are available and tested.
 
 ## Scaffold
 

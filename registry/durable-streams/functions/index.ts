@@ -48,7 +48,7 @@ const objects = createS3ChunkStorage({
 const notifier = createNeonRealtimeNotifier({
   url: required('NEON_REALTIME_URL'),
   secret: required('NEON_REALTIME_SECRET'),
-  database: decodeURIComponent(databaseUrl.pathname.slice(1)),
+  db: decodeURIComponent(databaseUrl.pathname.slice(1)),
   onError: () => console.error('Realtime delivery interrupted; durable replay remains available'),
 });
 const streams = createDurableStreams({
