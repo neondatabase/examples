@@ -1,0 +1,18 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "resize-images",
+	"provider": "Neon",
+	"title": "Resize images to fit your layout",
+	"description": "Resize an image from an Object Storage bucket to the width and height you ask for, cache the result in the bucket, and return it.",
+	"categories": ["storage"],
+	"layout": "router",
+	"dependencies": ["@aws-sdk/client-s3@3.1156.0", "sharp@0.35.5"],
+	"environment": [
+		{
+			"name": "RESIZE_FUNCTION_TOKEN",
+			"description": "A random token of at least 32 characters, for example from openssl rand -hex 32, that callers send as Authorization: Bearer <token>. Neon Function URLs are public, so the function requires it.",
+			"required": true
+		}
+	],
+	"features": ["object-storage"]
+}
