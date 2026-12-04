@@ -333,6 +333,14 @@
 			"description": "Run a resumable streaming API with durable replay, live updates, and sealed history in Object Storage, using @neon/durable-streams.",
 			"path": "durable-streams/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "software-factory",
+			"provider": "Neon",
+			"title": "Software factory",
+			"description": "Coding agents in Freestyle VMs fix Sentry errors, implement GitHub issues, and review pull requests, run by a cron trigger on one Neon Function with an MCP server.",
+			"path": "software-factory/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }

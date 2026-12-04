@@ -328,19 +328,3 @@ templates:
       repo: examples
       ref: main
       subdir: with-stripe-webhooks
-  - id: software-factory
-    title: "Software factory"
-    description: "A software factory on one Neon Function: coding agents in Freestyle VMs fix Sentry errors, implement GitHub issues, and review pull requests, with jobs in Lakebase Postgres and an MCP server."
-    tools:
-      - MCP
-      - Freestyle
-      - Pi
-    services:
-      - Postgres
-      - Functions
-      - AI Gateway
-    source:
-      owner: neondatabase
-      repo: examples
-      ref: main
-      subdir: with-software-factory
