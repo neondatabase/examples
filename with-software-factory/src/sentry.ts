@@ -31,7 +31,6 @@ export function unresolvedIssues() {
   );
 }
 
-// The stack trace, breadcrumbs, and request of the newest event, as the agent's evidence.
 export async function latestEvent(id: string): Promise<string> {
   const event = await sentry(
     z.object({ entries: z.array(z.unknown()), tags: z.unknown() }),

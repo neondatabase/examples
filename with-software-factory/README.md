@@ -73,7 +73,7 @@ npm install
 neon link
 ```
 
-`neon link` writes `DATABASE_URL` to `.env.local`. Append the factory's variables from `.env.example` to that file; don't copy `.env.example` over it. The GitHub token needs read and write access to Contents, Issues, and Pull requests on the target repository. For the Freestyle key, run `npx freestyle@latest login`, then `npx freestyle@latest tokens create factory`.
+`neon link` writes the Neon variables to `.env.local`. Append the factory's variables from `.env.example` to that file, which says where each comes from; don't copy `.env.example` over it.
 
 ```bash
 npm run deploy     # neon deploy --env .env.local

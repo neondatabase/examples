@@ -69,7 +69,6 @@ ${push}
 `;
 }
 
-/** Boots a VM that checks out `ref`, runs every agent in parallel, and pushes their changes to `branch` when set. */
 export async function start(ref: string, agents: Agent[], branch?: string): Promise<string> {
   const { vm, vmId } = await freestyle.vms.create({
     snapshotId: 'freestyle/ubuntu',

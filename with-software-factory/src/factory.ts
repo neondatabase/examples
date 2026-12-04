@@ -160,7 +160,7 @@ async function sync(job: Job): Promise<void> {
   await sandbox.stop(job.vm_id);
 }
 
-/** One pass, every minute: publish finished jobs, then start jobs for new signals, Sentry errors first. */
+// Sentry errors come first in `signals()`, so they claim free slots before issues and reviews.
 export async function tick(): Promise<{ started: string[] }> {
   for (const job of await jobs.active()) {
     await sync(job).catch((error) => console.error(`[factory] ${job.key} did not sync`, error));

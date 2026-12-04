@@ -24,7 +24,9 @@ attachDatabasePool(pool);
 let schema: Promise<unknown> | undefined;
 
 async function query<T extends object>(sql: string, params: unknown[] = []): Promise<T[]> {
-  schema ??= pool.query(`
+  schema ??= pool
+    .query(
+      `
     CREATE TABLE IF NOT EXISTS jobs (
       key text PRIMARY KEY,
       kind text NOT NULL,
@@ -35,7 +37,13 @@ async function query<T extends object>(sql: string, params: unknown[] = []): Pro
       result text,
       created_at timestamptz NOT NULL DEFAULT now(),
       finished_at timestamptz
-    )`);
+    )`,
+    )
+    .catch((error: unknown) => {
+      // A failed attempt must not stay cached, or every later query in this isolate fails.
+      schema = undefined;
+      throw error;
+    });
   await schema;
   return (await pool.query<T>(sql, params)).rows;
 }

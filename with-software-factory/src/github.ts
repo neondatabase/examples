@@ -52,7 +52,6 @@ export async function defaultBranch(): Promise<string> {
   return (await github(z.object({ default_branch: z.string() }), '')).default_branch;
 }
 
-// The 100 most recent of each.
 export async function openIssues() {
   const issues = await github(z.array(Issue), '/issues?state=open&per_page=100');
   return byPushers(issues.filter((issue) => !issue.pull_request));
