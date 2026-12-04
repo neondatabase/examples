@@ -69,7 +69,9 @@ neon deploy --env .env.local
 neon env pull
 ```
 
-The handler will reject stream traffic until the next step initializes its schema. Deploying also pulls the declared services' credentials into `.env.local`; `neon env pull` refreshes them without removing your application token. Do not overwrite this file with `.env.example`.
+The handler rejects stream traffic until the next step initializes its schema. Use the authenticated `/health` endpoint to check readiness: it returns HTTP 503 before initialization, while stream requests may return a generic error.
+
+Deploying also pulls the declared services' credentials into `.env.local`; `neon env pull` refreshes them without removing your application token. Do not overwrite this file with `.env.example`.
 
 ## Initialize the database
 
@@ -114,10 +116,11 @@ Repeated initialization validates the existing baseline and preserves stream dat
 neon dev
 ```
 
-Use the local URL it prints; replace `http://localhost:8787` below if different. To call the deployed Function, get its URL with `neon functions get durablestreams`. The requests below work against either URL:
+Use the local URL it prints; replace `http://localhost:8787` below if different. To call the deployed Function, get its URL with `neon functions get durablestreams`. That URL includes a trailing slash; the example strips it so appending `/health` or `/v1/stream/...` does not produce a double slash. The requests below work against either URL:
 
 ```bash
 export FUNCTION_URL=http://localhost:8787
+export FUNCTION_URL="${FUNCTION_URL%/}"
 export STREAM_URL="$FUNCTION_URL/v1/stream/example"
 
 curl --fail-with-body "$FUNCTION_URL/health" \
