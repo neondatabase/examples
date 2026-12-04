@@ -325,6 +325,16 @@
 			"categories": ["partner"],
 			"logo": "https://autosend.com/favicon_32.png",
 			"website": "https://autosend.com/"
+		},
+		{
+			"id": "lobstr-io",
+			"provider": "lobstr.io",
+			"title": "lobstr.io web data",
+			"description": "Get structured data from websites with lobstr.io: places and reviews, hotels, homes and other listings, products, news, posts and profiles, one page of JSON records per call.",
+			"path": "lobstr-io/template.json",
+			"categories": ["community"],
+			"logo": "https://www.lobstr.io/favico.svg",
+			"website": "https://www.lobstr.io/"
 		}
 	]
 }
