@@ -351,9 +351,22 @@ validates `template.json` against the schema neon.com serves, not the one in you
 template that uses a field neon.com does not serve yet fails to load until the schema change is
 merged and live.
 
+To check every template, or only yours, the way the `Check registry` workflow does on each pull
+request:
+
+```bash
+node .github/scripts/check-registry.mjs            # every template
+node .github/scripts/check-registry.mjs <id>       # one template
+```
+
+It checks the schemas, the registry entry, and that each `<module>.neon.ts` sits next to a module
+the template ships. Then it runs `neon functions new <id> --all-operations` into an empty project
+and loads the `neon.ts` that writes. `NEON_CLI` sets the CLI command (`npx -y neon@latest` by
+default; 9.14.0 or later).
+
 ## Review checklist
 
-- [ ] The template is listed, and `functions new <id> -y` succeeds against a local checkout.
+- [ ] The template is listed, and `node .github/scripts/check-registry.mjs <id>` passes.
 - [ ] Every operation was run once with `neon dev`.
 - [ ] Dependencies are pinned and come from the provider's official SDK.
 - [ ] Every `process.env` read, other than the variables Neon injects, is declared in
