@@ -9,7 +9,9 @@
 			"title": "Basic function",
 			"description": "A minimal Neon Function that answers every request with a JSON response.",
 			"path": "basic/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "context-dev",
@@ -17,7 +19,9 @@
 			"title": "Context.dev web data",
 			"description": "Search the web and news, read pages, answer questions, and retrieve brand data with Context.dev.",
 			"path": "context-dev/template.json",
-			"categories": ["partner"],
+			"categories": [
+				"partner"
+			],
 			"logo": "https://www.context.dev/logo.svg",
 			"website": "https://www.context.dev/"
 		},
@@ -27,7 +31,9 @@
 			"title": "Image analysis with AI Gateway",
 			"description": "Describe an uploaded image with structured details using a vision model on Neon AI Gateway.",
 			"path": "image-analysis/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "jev-triage",
@@ -35,7 +41,9 @@
 			"title": "Support triage with Jev",
 			"description": "Route support messages by topic, urgency, churn risk, and spam with calibrated probabilities from the Jev decision model on Neon AI Gateway.",
 			"path": "jev-triage/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "mcp-postgres",
@@ -43,7 +51,9 @@
 			"title": "MCP server backed by Postgres",
 			"description": "A Hono MCP server with create, list, update, and delete tools for a todo list stored in Postgres.",
 			"path": "mcp-postgres/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "mcp-oauth",
@@ -51,7 +61,9 @@
 			"title": "MCP server with OAuth sign-in",
 			"description": "Run an MCP server that ChatGPT, Claude, and Cursor connect to with OAuth. Managed Better Auth signs users in on pages the function serves, and each tool call runs as that user against Postgres.",
 			"path": "mcp-oauth/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "telegram-bot",
@@ -59,7 +71,9 @@
 			"title": "Telegram AI chat bot",
 			"description": "A Telegram bot that runs on Neon Functions, answers messages through AI Gateway, and stores the conversation in Postgres.",
 			"path": "telegram-bot/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "rest-api-postgres",
@@ -67,7 +81,9 @@
 			"title": "REST API with Hono and Postgres",
 			"description": "Run a CRUD REST API on Neon Functions with Hono and Lakebase Postgres.",
 			"path": "rest-api-postgres/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "image-generation",
@@ -75,7 +91,9 @@
 			"title": "AI image generation API",
 			"description": "Generate an image with AI Gateway, store it in Object Storage, and return a presigned URL.",
 			"path": "image-generation/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "authenticated-api",
@@ -83,7 +101,9 @@
 			"title": "Authenticated API with Hono and Managed Better Auth",
 			"description": "A protected Hono API that verifies a Managed Better Auth JWT and returns the caller's identity.",
 			"path": "authenticated-api/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "tanstack-ai",
@@ -91,7 +111,9 @@
 			"title": "TanStack AI on AI Gateway",
 			"description": "Stream chat replies with tool calls, extract structured data, and summarize text with TanStack AI on Neon AI Gateway.",
 			"path": "tanstack-ai/template.json",
-			"categories": ["partner"],
+			"categories": [
+				"partner"
+			],
 			"logo": "https://cdn.jsdelivr.net/gh/TanStack/tanstack.com@f24f323ba7ef981c7e1914e8aef1f161999da908/public/images/logos/logo-color-100.png",
 			"website": "https://tanstack.com/ai"
 		},
@@ -101,7 +123,9 @@
 			"title": "Live poll over WebSockets",
 			"description": "Vote over HTTP and watch results update live over a WebSocket, backed by Lakebase Postgres.",
 			"path": "websocket-live-poll/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "inngest-workflow",
@@ -109,7 +133,9 @@
 			"title": "Durable workflow with Inngest",
 			"description": "Run a minimal multi-step workflow with retries and a durable sleep on Neon Functions, and store job state in Lakebase Postgres.",
 			"path": "inngest-workflow/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "upstash-workflow",
@@ -117,7 +143,9 @@
 			"title": "Durable workflow with Upstash Workflow",
 			"description": "Run a minimal multi-step job with retries and a durable sleep on Neon Functions, and store job state in Lakebase Postgres.",
 			"path": "upstash-workflow/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "resend-email",
@@ -125,7 +153,9 @@
 			"title": "Send email with Resend",
 			"description": "Send transactional email through the Resend API with a caller token.",
 			"path": "resend-email/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "loops-email",
@@ -133,7 +163,9 @@
 			"title": "Send email with Loops",
 			"description": "Send Managed Better Auth sign-in codes and links as Loops transactional emails, sync new users to Loops, and send Loops events that start workflows.",
 			"path": "loops-email/template.json",
-			"categories": ["partner"],
+			"categories": [
+				"partner"
+			],
 			"logo": "https://app.loops.so/favicon.svg",
 			"website": "https://loops.so/"
 		},
@@ -143,7 +175,9 @@
 			"title": "Mastra agent with Postgres memory",
 			"description": "A Mastra agent that remembers users in Neon Postgres, streams chat for useChat on AI Gateway, and runs a resumable human-in-the-loop review workflow.",
 			"path": "mastra/template.json",
-			"categories": ["partner"],
+			"categories": [
+				"partner"
+			],
 			"logo": "https://svgl.app/library/mastra-icon-light.svg",
 			"logoDark": "https://svgl.app/library/mastra-icon-dark.svg",
 			"website": "https://mastra.ai/"
@@ -154,7 +188,9 @@
 			"title": "Presigned uploads with Object Storage",
 			"description": "Create presigned PUT and GET URLs for a Neon Object Storage bucket.",
 			"path": "presigned-uploads/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "upload-alt-text",
@@ -162,7 +198,9 @@
 			"title": "Alt text for uploaded images",
 			"description": "A storage trigger runs the function for every image uploaded to an Object Storage bucket. A vision model on AI Gateway writes alt text and tags, and the function saves them in Postgres.",
 			"path": "upload-alt-text/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "chat-sdk",
@@ -170,7 +208,9 @@
 			"title": "Chat SDK bot for Slack, Telegram, and the web",
 			"description": "A Vercel Chat SDK bot that answers on Slack, Telegram, and useChat, streams replies from AI Gateway, and keeps conversations, subscriptions, and locks in Neon Postgres.",
 			"path": "chat-sdk/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "rate-limit-postgres",
@@ -178,7 +218,9 @@
 			"title": "Rate limit with Postgres",
 			"description": "Enforce a fixed-window rate limit with one atomic Postgres upsert.",
 			"path": "rate-limit-postgres/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "openai-agents",
@@ -186,7 +228,9 @@
 			"title": "OpenAI Agents SDK starter",
 			"description": "Stream replies from a tool-using agent, hand requests off between agents, and return structured output with the OpenAI Agents SDK on Neon AI Gateway.",
 			"path": "openai-agents/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "google-adk",
@@ -194,7 +238,9 @@
 			"title": "Fact-checking agent with Google ADK",
 			"description": "Send a claim to a Google ADK agent that verifies it with Google Search on Gemini and returns a verdict and its sources through Neon AI Gateway.",
 			"path": "google-adk/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "aiinbx",
@@ -202,7 +248,9 @@
 			"title": "Send emails with AI Inbx",
 			"description": "Send email from your domains or connected Gmail and Outlook mailboxes, and follow up in the same thread, schedule it, or draft it for review.",
 			"path": "aiinbx/template.json",
-			"categories": ["community"],
+			"categories": [
+				"community"
+			],
 			"logo": "https://aiinbx.com/logo-dark.svg",
 			"logoDark": "https://aiinbx.com/logo-light.svg",
 			"website": "https://aiinbx.com/"
@@ -213,7 +261,9 @@
 			"title": "Sentry-instrumented API",
 			"description": "Send errors, structured logs, and request traces from a Hono API on Neon Functions to Sentry.",
 			"path": "sentry/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "workos-sync",
@@ -221,7 +271,9 @@
 			"title": "Mirror WorkOS data into Postgres",
 			"description": "Backfill WorkOS data, poll the Events API, and reconcile drift on a schedule. A WorkOS webhook triggers an immediate poll. Join users, organizations, and memberships in SQL.",
 			"path": "workos-sync/template.json",
-			"categories": ["partner"],
+			"categories": [
+				"partner"
+			],
 			"logo": "https://avatars.githubusercontent.com/u/47638084?v=4",
 			"website": "https://workos.com/"
 		},
@@ -231,7 +283,9 @@
 			"title": "Paid API with x402 and Hono",
 			"description": "Charge per request in testnet USDC on Base Sepolia with x402, and keep a payment ledger in Lakebase Postgres.",
 			"path": "x402-paid-api/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "openapi-postgres",
@@ -239,7 +293,9 @@
 			"title": "CRUD API with OpenAPI and Postgres",
 			"description": "Serve a typed CRUD API from Lakebase Postgres, with Zod schemas that validate requests and generate OpenAPI 3.1 docs and Swagger UI.",
 			"path": "openapi-postgres/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "jalco-drop",
@@ -247,7 +303,9 @@
 			"title": "Self-hosted file transfer with jalco-drop",
 			"description": "Share files, folders, pastes and screen recordings as links that render their content by type, stored in Neon Object Storage. Agents can upload and read them too.",
 			"path": "jalco-drop/template.json",
-			"categories": ["community"],
+			"categories": [
+				"community"
+			],
 			"logo": "https://drop.justinlevine.me/logo.svg",
 			"website": "https://drop.justinlevine.me"
 		},
@@ -257,7 +315,9 @@
 			"title": "MCP server with mcp-use",
 			"description": "Build an MCP server with mcp-use, using Postgres event tools as an example.",
 			"path": "mcp-use/template.json",
-			"categories": ["partner"],
+			"categories": [
+				"partner"
+			],
 			"logo": "https://manufact.com/branding/symbol.svg",
 			"logoDark": "https://manufact.com/branding/symbol-light.svg",
 			"website": "https://manufact.com/"
@@ -268,7 +328,9 @@
 			"title": "Send email with Tinysend",
 			"description": "Send transactional email from a Tinysend mailbox on tinysend.com or your own domain, with an idempotency key so a retry sends once.",
 			"path": "tinysend-email/template.json",
-			"categories": ["community"],
+			"categories": [
+				"community"
+			],
 			"logo": "https://tinysend.com/favicon.svg",
 			"website": "https://tinysend.com/?ref=neon"
 		},
@@ -278,7 +340,9 @@
 			"title": "AI search visibility with Notra",
 			"description": "Run AI visibility scans on ChatGPT, Perplexity, and Gemini, and read mention rates, competitor share, content gaps, and agent readiness with Notra.",
 			"path": "notra/template.json",
-			"categories": ["community"],
+			"categories": [
+				"community"
+			],
 			"logo": "https://www.usenotra.com/logo-dark.svg",
 			"website": "https://www.usenotra.com/?ref=neon"
 		},
@@ -288,7 +352,9 @@
 			"title": "Alert on SQL thresholds",
 			"description": "Post to Slack on a cron when a SQL check is past its threshold.",
 			"path": "sql-alerts/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "pgvector-memory",
@@ -296,7 +362,9 @@
 			"title": "Semantic memory with pgvector",
 			"description": "Chunk and embed text with Neon AI Gateway, then recall it with a cosine HNSW search in Lakebase Postgres.",
 			"path": "pgvector-memory/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "lakebase-search-memory",
@@ -304,7 +372,9 @@
 			"title": "Hybrid memory with Lakebase Search",
 			"description": "Embed text with Neon AI Gateway, then recall it with vector, BM25 keyword, or hybrid search in Lakebase Postgres.",
 			"path": "lakebase-search-memory/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "groundmail-email",
@@ -312,7 +382,9 @@
 			"title": "Send email with Groundmail",
 			"description": "Send transactional email through Groundmail with HTML, text or a saved template, and an idempotency key so a retry sends once.",
 			"path": "groundmail-email/template.json",
-			"categories": ["community"],
+			"categories": [
+				"community"
+			],
 			"logo": "https://groundmail.dev/icon.svg",
 			"website": "https://groundmail.dev/?utm_source=neon&utm_medium=template&utm_campaign=neon-functions"
 		},
@@ -322,7 +394,9 @@
 			"title": "Send email with AutoSend",
 			"description": "Send transactional email from an AutoSend template or your own HTML, and send AutoSend events that start automations.",
 			"path": "autosend-email/template.json",
-			"categories": ["partner"],
+			"categories": [
+				"partner"
+			],
 			"logo": "https://autosend.com/favicon_32.png",
 			"website": "https://autosend.com/"
 		},
@@ -332,7 +406,9 @@
 			"title": "Durable Streams server",
 			"description": "Run a resumable streaming API with durable replay, live updates, and sealed history in Object Storage, using @neon/durable-streams.",
 			"path": "durable-streams/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
 		},
 		{
 			"id": "software-factory",
@@ -340,7 +416,19 @@
 			"title": "Software factory",
 			"description": "Coding agents in Freestyle VMs fix Sentry errors, implement GitHub issues, and review pull requests, run by a cron trigger on one Neon Function with an MCP server.",
 			"path": "software-factory/template.json",
-			"categories": ["first-party"]
+			"categories": [
+				"first-party"
+			]
+		},
+		{
+			"id": "delete-old-data",
+			"provider": "Neon",
+			"title": "Delete old rows on a schedule",
+			"description": "On a schedule, delete rows older than a retention period from the tables you list, in batches, and optionally archive each batch to Object Storage first.",
+			"path": "delete-old-data/template.json",
+			"categories": [
+				"first-party"
+			]
 		}
 	]
 }
