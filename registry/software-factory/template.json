@@ -49,6 +49,11 @@
 			"name": "FACTORY_TOKEN",
 			"description": "MCP clients send this as Authorization: Bearer <token>. At least 32 characters, for example from openssl rand -hex 32.",
 			"required": true
+		},
+		{
+			"name": "SENTRY_AUTO_MERGE",
+			"description": "true merges Sentry fixes and resolves their issues without review. Leave it unset for an app whose DSN is public, such as any browser app.",
+			"required": false
 		}
 	],
 	"features": [

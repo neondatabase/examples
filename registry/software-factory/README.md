@@ -4,19 +4,19 @@ This Neon Function runs a software factory for one GitHub repository. It watches
 
 | Signal | What the factory does |
 | --- | --- |
-| A Sentry issue | An agent fixes the root cause, and the factory opens the pull request, merges it, and resolves the issue. |
+| A Sentry issue | An agent fixes the root cause, and the factory opens a pull request for review. With `SENTRY_AUTO_MERGE=true`, it merges the fix and resolves the issue. |
 | A GitHub issue | An agent implements it, and the factory opens a pull request that closes the issue. |
 | A GitHub pull request | Three agents review it for security, user experience, and engineering, and each posts a comment. |
 
-Only issues and pull requests from people who can push to the repository start jobs. A pull request the factory opens for an issue gets reviewed like any other.
+Only issues and pull requests from people who can push to the repository start jobs. Every unresolved Sentry issue starts one too, and anyone with a browser app's DSN can create one. A pull request the factory opens gets reviewed like any other.
 
 The agents are [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) on Claude Opus 5.5 through [Neon AI Gateway](https://neon.com/docs/ai-gateway/overview), each job in its own [Freestyle](https://freestyle.sh) VM. A Function Trigger runs a tick every minute, and jobs live in the branch's Postgres.
 
 ## How it works
 
-1. **Tick.** The trigger POSTs to `/tick` every minute. The tick lists unresolved Sentry issues, open issues, and open pull requests, and claims a job for each with a key such as `sentry:4567`, `issue:12`, or `review:13`. The key is the primary key of the `jobs` table, so a signal starts one job however often it is seen. At most three jobs run at once; the rest wait for a later tick.
-2. **Sandbox.** A job boots a Freestyle VM, installs Pi, clones the repository at the default branch or the pull request's head, and runs its agents in the background. Code jobs push their changes to a `factory/<key>` branch.
-3. **Publish.** A later tick finds the finished VM, reads each agent's final message, and opens the pull request, merges it, or posts the reviews. Then it deletes the VM. A job that runs for 50 minutes fails, and every VM is deleted after an hour.
+1. **Tick.** The trigger POSTs to `/tick` every minute. The tick lists unresolved Sentry issues, open issues, and open pull requests, and claims a job for each with a key such as `sentry:4567`, `issue:12`, or `review:13`. The key is the primary key of the `jobs` table, so a signal starts one job however often it is seen. At most three jobs run at once, even when ticks overlap; the rest wait for a later tick.
+2. **Sandbox.** A job boots a Freestyle VM and clones the repository at the default branch's head or the pull request's head. The GitHub token is used only for that clone, which exits before Pi is installed and the agents start in the background.
+3. **Publish.** A later tick finds the finished VM and reads each agent's final message. For a code job it also reads the changed files, commits them to a `factory/<key>` branch through the GitHub API, and opens the pull request. A review job posts its comments. Then it deletes the VM. A job that runs for 50 minutes fails, and every VM is deleted after an hour.
 
 The tick route accepts any caller, because a tick only polls and its jobs are idempotent. The MCP route needs `FACTORY_TOKEN`.
 
@@ -52,6 +52,7 @@ Add the factory's variables to `.env.local`:
 - `SENTRY_TOKEN`: A Sentry token with `event:read` and `event:write`, so the factory can resolve the issues it fixes.
 - `FREESTYLE_API_KEY`: From `npx freestyle@latest login`, then `npx freestyle@latest tokens create factory`.
 - `FACTORY_TOKEN`: MCP clients send this as `Authorization: Bearer <token>`. At least 32 characters, for example from `openssl rand -hex 32`.
+- `SENTRY_AUTO_MERGE` (optional): `true` merges Sentry fixes and resolves their issues without review. Leave it unset for an app whose DSN is public, such as any browser app: a crafted event could then put code on your default branch.
 
 </EnvironmentVariables>
 
@@ -81,12 +82,13 @@ npx add-mcp https://<branch-id>-softwarefactory.compute.<cell>.us-east-2.aws.neo
 
 ## Known limits
 
-- **Sentry fixes merge without review.** Error messages and request data can carry text from anyone who uses the app, and a browser DSN is public, so a crafted event can steer the fix. To review fixes instead, delete the `mergePull` call; the pull request then gets the three reviews like any other.
-- **Agents hold both tokens.** The GitHub token and the AI Gateway token are in each VM's environment, and VMs have open internet access. The factory masks both in everything it stores or posts, but an agent steered by a prompt injection can still send them elsewhere. Use a fine-grained GitHub token for this one repository without the Workflows permission, require pull requests on the default branch, and set a spending limit on AI Gateway.
+- **Sentry events are untrusted.** Error messages and request data can carry text from anyone who uses the app, so a crafted event can steer the fix. Fixes wait for review unless `SENTRY_AUTO_MERGE` is `true`, and a fix's pull request gets the three reviews like any other.
+- **Agents hold the AI Gateway token.** It is in each VM's environment, and VMs have open internet access, so an agent steered by a prompt injection can send it elsewhere. The factory masks it in everything it stores or posts. Set a spending limit on AI Gateway.
+- **Job titles and logs reach your MCP client.** `list_jobs` and `get_job` return text from issues and Sentry events. Treat it as untrusted in the agent that reads it.
 - **Polling.** The factory sees new signals within a minute and reads the 100 most recent open issues and pull requests.
 
 ## Customize
 
-- **Signals.** Add a source in `signals()`. A signal is a key, a kind, and a plan: which ref to check out, which agents to run, and whether to push.
+- **Signals.** Add a source in `signals()`. A signal is a key, a kind, and a plan: which ref to check out, which agents to run, and whether to commit their changes.
 - **Agents.** Edit the prompts. Reviewers are the `REVIEWERS` list.
 - **Model.** `MODEL` is any Anthropic model id AI Gateway serves.
