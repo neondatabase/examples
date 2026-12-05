@@ -84,7 +84,6 @@ a sibling from the template folder.
 | `dependencies` | no | Exact `name@version` pins, scoped packages included. No ranges, no `latest`. The version a reviewer approved is the version that gets installed. |
 | `environment` | no | `UPPER_SNAKE` names, each with a description and an optional `required`. The CLI declares each one on every scaffolded function in `neon.ts` as `process.env.<NAME>!` and adds it, with the description as a comment, to the project's `.env.example`. Write the description for someone filling that file in. See [`required`](#required). |
 | `operations` | no | 1-40 entries. Omit them for a single-module template. |
-| `triggers` | no | Function Triggers the CLI declares in `neon.ts` next to the function. See [`triggers`](#triggers). |
 | `features` | no | The Neon products the template uses, shown as Built with on its neon.com page. Display-only; the CLI does not use it to scaffold. See [`features`](#features). |
 
 Each operation needs:
@@ -129,60 +128,56 @@ The CLI change is
 [neondatabase/neon-pkgs#1078](https://github.com/neondatabase/neon-pkgs/pull/1078); update this
 paragraph with the version that ships it.
 
-### `triggers`
+### What a function needs: `<module>.neon.ts`
 
-List the Function Triggers the template needs, and `neon functions new` writes them to `triggers`
-in `neon.ts` after the function. `neon` 9.11.0 and later write them. Older versions ignore the
-field, so keep the README's manual `neon.ts` steps for them (see below).
-
-```json
-"triggers": [
-	{ "name": "cleanup", "type": "schedule", "cron": "0 * * * *", "path": "/__scheduled" },
-	{ "name": "describe-uploads", "type": "storage_object_created", "bucket": "uploads", "prefix": "images/", "path": "/object" }
-]
-```
-
-| Field | Rule |
-| --- | --- |
-| `name` | Up to 63 lowercase letters, digits, and hyphens, unique within the template. It becomes the trigger's key in `neon.ts`. |
-| `type` | `schedule` or `storage_object_created`. |
-| `cron` | `schedule` only, and required there. A numeric five-field cron expression in UTC, such as `0 * * * *`, with single spaces between fields, each field starting with a digit or `*`. Day and month names (`MON`) and macros (`@hourly`) are not allowed. |
-| `bucket` | `storage_object_created` only, and required there. The bucket to watch: 3-63 lowercase letters, digits, dots, and hyphens. |
-| `prefix` | `storage_object_created` only, optional. An exact object-key prefix, such as `images/`, of at most 1024 UTF-8 bytes with no control characters. Omit it to match every key. |
-| `operation` | Required when the template has `operations`, and not allowed when it has none. The id of the operation whose function the trigger calls. The trigger is written only when that operation is scaffolded. |
-| `path` | Optional. The URL path the trigger posts to, starting with `/`, at most 2048 characters. A query string is allowed. Not allowed on the trigger of a `router` operation, which always posts to the operation's `route`. |
-
-What the CLI writes for each layout:
-
-| Template | `function` in `neon.ts` | `functionPath` in `neon.ts` |
-| --- | --- | --- |
-| No `operations` | The scaffolded slug | `path` |
-| `router` with `operations` | The scaffolded slug | The operation's `route` |
-| `separate` | The operation's `slug` | `path` |
-
-The CLI leaves `functionPath` out when it is `/`, which is the default. Each trigger takes one line:
+When a function needs more than its own declaration, such as AI Gateway, Managed Better Auth, a
+bucket, or a Function Trigger, ship a `neon.ts` next to its module with the same name:
+`functions/<operation>.neon.ts`, or `functions/index.neon.ts` for a template without operations.
+It is an ordinary `neon.ts` that declares that one function and what it uses:
 
 ```ts
-triggers: {
-  cleanup: { type: "schedule", function: "jalcodrop", cron: "0 * * * *", functionPath: "/__scheduled" },
-},
+// functions/index.neon.ts
+import { defineConfig } from "@neon/config/v1";
+
+export default defineConfig({
+	aiGateway: true,
+	functions: {
+		uploadalttext: { name: "Alt text for uploaded images", source: "./index.ts" },
+	},
+	buckets: {
+		uploads: {},
+	},
+	triggers: {
+		"describe-uploads": { type: "storage_object_created", function: "uploadalttext", bucket: "uploads", functionPath: "/object" },
+	},
+});
 ```
 
-- When `neon.ts` already declares a trigger with the same name, the CLI leaves that declaration as
-  it is. If it differs from the template's, the CLI prints the template's declaration to add by
-  hand.
-- The CLI never declares a bucket. A `storage_object_created` trigger must name a bucket that
-  `neon.ts` declares, so when `neon.ts` lacks it, the CLI tells the user to run
-  `neon config add bucket <name>`, and `neon.ts` does not load until they do. Declaring a bucket
-  sets its access, which is why the CLI leaves it to the user. If the template needs a
-  `public_read` bucket, say so in the README.
-- With `--no-add-to-config`, the CLI prints a `neon triggers create` command for each trigger
-  instead. A storage trigger's bucket must exist on the branch before that command runs.
-- Keep the `function-triggers` entry in [`features`](#features). `triggers` does not add the Built
-  with badge.
+`neon functions new` merges the file into the project's `neon.ts` for each operation the user
+selects:
 
-In the README, describe what the CLI writes, then keep the manual `triggers` snippet under a step
-for `neon` versions older than 9.11.0. Remove it once those versions are no longer in use.
+- It turns on every service the file sets to `true` (`auth`, `dataApi`, `aiGateway`,
+  `preview.realtime`), including one the project sets to `false`. It never turns a service off.
+- It adds buckets and triggers by name. One the project already declares stays as it is, and the
+  CLI names it under `Next:`.
+- It binds each trigger to the function the module is scaffolded as. In a `router` template the
+  trigger posts to the operation's `route`, so leave out `functionPath` there.
+
+Rules for the file:
+
+- It can declare `auth`, `dataApi`, `aiGateway`, `preview.realtime`, `buckets`, `triggers`, and
+  exactly one entry in `functions`, whose key the triggers name. Use the slug the CLI derives from
+  the template id for that key. The CLI writes the function's real declaration from
+  `template.json`, so `environment` stays there.
+- The CLI reads it as data and never runs it, so every value is a literal: objects, strings,
+  numbers, `true`, and `false`. No `process.env`, spreads, or computed keys.
+- It is validated like any `neon.ts`, so a storage trigger's bucket must be declared in the same
+  file.
+
+The CLI change is
+[neondatabase/neon-pkgs#1417](https://github.com/neondatabase/neon-pkgs/pull/1417). Released
+versions ignore the file, so keep the README's manual `neon.ts` steps for them, and update this
+paragraph with the version that ships it.
 
 ### `features`
 
@@ -200,7 +195,7 @@ template uses nothing else.
 | `realtime` | Realtime | Uses Neon Realtime. A WebSocket from `upgradeWebSocket` alone is Functions, not Realtime. |
 | `object-storage` | Object Storage | Reads or writes a bucket. |
 | `ai-gateway` | AI Gateway | Calls models through AI Gateway. |
-| `function-triggers` | Function Triggers | Sets up a trigger, declared in [`triggers`](#triggers) or added to `neon.ts` by its README. |
+| `function-triggers` | Function Triggers | Sets up a trigger in its [`neon.ts`](#what-a-function-needs-moduleneonts) or its README. |
 
 Write each feature as its id. For `function-triggers`, prefer the object form, which names the
 trigger types the template sets up: `schedule` for a cron schedule and `storage_object_created`

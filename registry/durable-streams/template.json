@@ -29,14 +29,6 @@
       "required": true
     }
   ],
-  "triggers": [
-    {
-      "name": "durable-streams-maintenance",
-      "type": "schedule",
-      "cron": "* * * * *",
-      "path": "/_maintenance"
-    }
-  ],
   "features": [
     "postgres",
     "realtime",
