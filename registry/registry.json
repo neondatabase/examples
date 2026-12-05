@@ -341,6 +341,14 @@
 			"description": "Coding agents in Freestyle VMs fix Sentry errors, implement GitHub issues, and review pull requests, run by a cron trigger on one Neon Function with an MCP server.",
 			"path": "software-factory/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "receive-webhooks",
+			"provider": "Neon",
+			"title": "Receive webhooks and store them in Postgres",
+			"description": "Verify HMAC-signed webhooks, store each delivery once in Postgres, process it after the response, and replay stored events.",
+			"path": "receive-webhooks/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
