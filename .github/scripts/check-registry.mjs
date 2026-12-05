@@ -10,7 +10,7 @@
 //     serves, as every CLI does
 //   - the `neon.ts` that scaffold writes loads with `@neon/config`
 //
-// Runtime: Node 20 or later, or Bun. npm installs the checker's own dependencies into a temporary
+// Runtime: Node 20.19 or later, or Bun. npm installs the checker's own dependencies into a temporary
 // directory, through whatever registry npm is configured for.
 //
 // Usage:
@@ -42,7 +42,13 @@ const registryDir = path.join(repoRoot, "registry");
 const isCI = Boolean(process.env.GITHUB_ACTIONS);
 const cli = (process.env.NEON_CLI ?? "npx -y neon@latest").split(" ");
 
-const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
+function readJson(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (error) {
+    throw new Error(`${path.relative(repoRoot, file)}: ${error instanceof Error ? error.message : error}`);
+  }
+}
 
 function annotate(file, message) {
   if (isCI) {
@@ -107,20 +113,25 @@ async function main() {
       failures.push(`${id}: ${message}`);
       annotate(file, message);
     };
+    // For problems found outside a template's own block, which prints its problems itself.
+    const report = (file, id, message) => {
+      console.log(`FAIL  ${id}\n      ${message}`);
+      fail(file, id, message);
+    };
 
     const indexFile = path.join(registryDir, "registry.json");
     const index = readJson(indexFile);
-    if (!validRegistry(index)) fail(indexFile, "registry.json", ajv.errorsText(validRegistry.errors));
+    if (!validRegistry(index)) report(indexFile, "registry.json", ajv.errorsText(validRegistry.errors));
     const listed = new Set(index.templates.map((entry) => path.dirname(entry.path)));
     for (const dir of fs.readdirSync(registryDir)) {
       if (fs.existsSync(path.join(registryDir, dir, "template.json")) && !listed.has(dir)) {
-        fail(path.join(registryDir, dir, "template.json"), dir, "has a template.json but no entry in registry.json");
+        report(path.join(registryDir, dir, "template.json"), dir, "has a template.json but no entry in registry.json");
       }
     }
 
     const entries = index.templates.filter((entry) => only.length === 0 || only.includes(entry.id));
     for (const id of only) {
-      if (!entries.some((entry) => entry.id === id)) fail(indexFile, id, "is not in registry.json");
+      if (!entries.some((entry) => entry.id === id)) report(indexFile, id, "is not in registry.json");
     }
     console.log(`Checking ${entries.length} templates with neon ${version}.`);
 
@@ -129,10 +140,16 @@ async function main() {
       const templateDir = path.dirname(templateFile);
       const problems = [];
       if (!fs.existsSync(templateFile)) {
-        fail(indexFile, entry.id, `${entry.path} does not exist`);
+        report(indexFile, entry.id, `${entry.path} does not exist`);
         continue;
       }
-      const template = readJson(templateFile);
+      let template;
+      try {
+        template = readJson(templateFile);
+      } catch (error) {
+        report(templateFile, entry.id, error.message);
+        continue;
+      }
       if (!validTemplate(template)) problems.push(ajv.errorsText(validTemplate.errors));
       if (template.id !== entry.id || path.basename(templateDir) !== entry.id) {
         problems.push(`its folder, template.json id (${template.id}), and registry entry must all be ${entry.id}`);
