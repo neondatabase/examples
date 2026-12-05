@@ -4,17 +4,17 @@ This Neon Function runs a software factory for one GitHub repository. It watches
 
 | Signal | What the factory does |
 | --- | --- |
-| A Sentry issue someone assigns | An agent fixes the root cause, and the factory opens a pull request for review. With `SENTRY_AUTO_MERGE=true`, it merges the fix and resolves the issue. |
+| A Sentry issue assigned to the factory | An agent fixes the root cause, and the factory opens a pull request for review. With `SENTRY_AUTO_MERGE=true`, it merges the fix and resolves the issue. |
 | A GitHub issue | An agent implements it, and the factory opens a pull request that closes the issue. |
 | A GitHub pull request | Three agents review it for security, user experience, and engineering, and each posts a comment. |
 
-Only issues and pull requests from people who can push to the repository start jobs. Anyone with a browser app's DSN can create a Sentry issue, so only unresolved issues that someone has assigned start one. A pull request the factory opens gets reviewed like any other.
+Only issues and pull requests from people who can push to the repository start jobs. Anyone with a browser app's DSN can create a Sentry issue, so only unresolved issues assigned to `SENTRY_ASSIGNEE` (the `#factory` team by default) start one. A pull request the factory opens gets reviewed like any other.
 
 The agents are [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) on Claude Opus 5.5 through [Neon AI Gateway](https://neon.com/docs/ai-gateway/overview), each job in its own [Freestyle](https://freestyle.sh) VM. A Function Trigger runs a tick every minute, and jobs live in the branch's Postgres.
 
 ## How it works
 
-1. **Tick.** The trigger POSTs to `/tick` every minute. The tick lists assigned, unresolved Sentry issues, open issues, and open pull requests, and claims a job for each with a key such as `sentry:4567`, `issue:12`, or `review:13`. The key is the primary key of the `jobs` table, so a signal starts one job however often it is seen. At most three jobs run at once, even when ticks overlap; the rest wait for a later tick.
+1. **Tick.** The trigger POSTs to `/tick` every minute. The tick lists unresolved Sentry issues assigned to the factory, open issues, and open pull requests, and claims a job for each with a key such as `sentry:4567`, `issue:12`, or `review:13`. The key is the primary key of the `jobs` table, so a signal starts one job however often it is seen. At most three jobs run at once, even when ticks overlap; the rest wait for a later tick.
 2. **Sandbox.** A job boots a Freestyle VM and clones the repository at the default branch's head or the pull request's head. The GitHub token is used only for that clone, which exits before Pi is installed and the agents start in the background.
 3. **Publish.** A later tick finds the finished VM and reads each agent's final message. For a code job it also reads the changed files, commits them to a `factory/<key>` branch through the GitHub API, and opens the pull request. A review job posts its comments. Then it deletes the VM. A job that runs for 50 minutes fails, and every VM is deleted after an hour.
 
@@ -52,6 +52,7 @@ Add the factory's variables to `.env.local`:
 - `SENTRY_TOKEN`: A Sentry token with `event:read` and `event:write`, so the factory can resolve the issues it fixes.
 - `FREESTYLE_API_KEY`: From `npx freestyle@latest login`, then `npx freestyle@latest tokens create factory`.
 - `FACTORY_TOKEN`: MCP clients send this as `Authorization: Bearer <token>`. At least 32 characters, for example from `openssl rand -hex 32`.
+- `SENTRY_ASSIGNEE` (optional): The Sentry user or team (`#slug`) whose assigned issues the factory fixes, `#factory` by default. Create that team, and keep ownership rules and suspect-commit assignment from assigning to it: both act on fields an event's sender writes.
 - `SENTRY_AUTO_MERGE` (optional): `true` merges Sentry fixes and resolves their issues without review. Leave it unset for an app whose DSN is public, such as any browser app: a crafted event could then put code on your default branch.
 
 </EnvironmentVariables>
@@ -82,7 +83,7 @@ npx add-mcp https://<branch-id>-softwarefactory.compute.<cell>.us-east-2.aws.neo
 
 ## Known limits
 
-- **Sentry events are untrusted.** Error messages and request data can carry text from anyone who uses the app, so a crafted event can steer the fix of an issue you assign. Fixes wait for review unless `SENTRY_AUTO_MERGE` is `true`, and a fix's pull request gets the three reviews like any other.
+- **Sentry events are untrusted.** Error messages and request data can carry text from anyone who uses the app, so a crafted event can steer the fix of an issue you assign to the factory. Fixes wait for review unless `SENTRY_AUTO_MERGE` is `true`, and a fix's pull request gets the three reviews like any other.
 - **Factory branches run your CI.** The factory pushes `factory/<key>` branches to the repository, so `push` and `pull_request` workflows and preview deploys run their code with the repository's secrets before anyone reviews it. The factory refuses to commit a change under `.github/workflows/`. Use a fine-grained token without the Workflows permission.
 - **Agents hold the AI Gateway token.** It is in each VM's environment, and VMs have open internet access, so an agent steered by a prompt injection can send it elsewhere. The factory masks it in everything it stores or posts. Set a spending limit on AI Gateway.
 - **Job titles and logs reach your MCP client.** `list_jobs` and `get_job` return text from issues and Sentry events. Treat it as untrusted in the agent that reads it.
