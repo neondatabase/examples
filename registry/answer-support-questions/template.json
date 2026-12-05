@@ -1,0 +1,39 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "answer-support-questions",
+	"provider": "Neon",
+	"title": "Support chatbot that answers from your docs",
+	"description": "Index your help center or Markdown files into pgvector, then answer customer questions with cited sources through AI Gateway. Unanswered questions go to your team in Slack.",
+	"categories": ["ai", "api", "auth", "storage"],
+	"layout": "router",
+	"dependencies": [
+		"@aws-sdk/client-s3@3.1156.0",
+		"@hono/zod-validator@0.9.1",
+		"@mozilla/readability@0.6.0",
+		"@neon/ai-sdk-provider@1.1.0",
+		"@neon/functions@0.11.0",
+		"@types/pg@8.23.1",
+		"@types/turndown@5.0.6",
+		"ai@7.0.154",
+		"hono@4.13.18",
+		"jose@6.2.12",
+		"linkedom@0.18.15",
+		"pg@8.23.1",
+		"turndown@7.2.5",
+		"undici@7.30.2",
+		"zod@4.6.7"
+	],
+	"environment": [
+		{
+			"name": "SUPPORT_INDEX_TOKEN",
+			"description": "A random token of at least 32 characters, for example from openssl rand -hex 32, that you send as Authorization: Bearer <token> to the /index route. Neon Function URLs are public, so the route requires it.",
+			"required": true
+		},
+		{
+			"name": "SUPPORT_ESCALATION_SLACK_WEBHOOK_URL",
+			"description": "An incoming webhook URL for the Slack channel where support questions the docs cannot answer are posted. Leave it unset to log escalations in Postgres only.",
+			"required": false
+		}
+	],
+	"features": ["ai-gateway", "postgres", "auth", "object-storage"]
+}
