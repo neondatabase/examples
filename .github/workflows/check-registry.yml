@@ -1,0 +1,73 @@
+name: Check registry
+
+# Scaffolds every Function Registry template with the latest released Neon CLI and loads the
+# neon.ts it writes. See .github/scripts/check-registry.mjs.
+on:
+  pull_request:
+    paths:
+      - "registry/**"
+      - ".github/scripts/check-registry.mjs"
+      - ".github/workflows/check-registry.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "registry/**"
+      - ".github/scripts/check-registry.mjs"
+      - ".github/workflows/check-registry.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  check:
+    name: Check registry
+    # Fork PRs cannot mint OIDC tokens, and the protected group cannot reach npmjs.
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('{"group":"neondatabase-protected-runner-group","labels":"linux-ubuntu-latest"}') }}
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@05e31511f85b41b11d1cf0ef85d0992719546e2c # v2.21.0
+        with:
+          egress-policy: audit
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup JFrog CLI with OIDC
+        if: ${{ !github.event.pull_request.head.repo.fork }}
+        id: setup-jfrog
+        uses: jfrog/setup-jfrog-cli@deda456d982fc5e9a7a020b63eb0d2968aedd33e # v5.1.0
+        env:
+          JF_URL: https://databricks.jfrog.io
+        with:
+          oidc-provider-name: github-actions
+
+      - name: Configure npm registry (Databricks JFrog mirror)
+        if: ${{ !github.event.pull_request.head.repo.fork }}
+        run: |
+          cat > ~/.npmrc <<EOF
+          registry=https://databricks.jfrog.io/artifactory/api/npm/db-npm/
+          //databricks.jfrog.io/artifactory/api/npm/db-npm/:_authToken=${{ steps.setup-jfrog.outputs.oidc-token }}
+          always-auth=true
+          EOF
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+
+      # The standalone binary from the GitHub release, so a CLI released this week is usable
+      # before the npm mirror's seven-day hold ends.
+      - name: Download the latest Neon CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --repo neondatabase/neon-pkgs --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("neon@"))][0].tagName')
+          gh release download "$tag" --repo neondatabase/neon-pkgs --pattern neon-linux-x64 --dir "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/neon-linux-x64"
+          echo "NEON_CLI=$RUNNER_TEMP/neon-linux-x64" >> "$GITHUB_ENV"
+
+      - name: Check templates
+        run: node .github/scripts/check-registry.mjs
