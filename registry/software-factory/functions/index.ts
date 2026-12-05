@@ -221,29 +221,34 @@ async function startVm(ref: string, agents: Agent[], record: boolean): Promise<s
 		ttlSeconds: 60 * 60,
 		firewall: { rules: [{ action: "allow", source: {}, destination: { public: true } }] },
 	});
-	await vm.fs.writeTextFile("/tmp/clone.sh", cloneScript(ref));
-	const clone = await vm.exec({
-		command: "bash /tmp/clone.sh",
-		env: { GITHUB_TOKEN: env.GITHUB_TOKEN },
-		timeoutMs: 5 * 60_000,
-	});
-	if (clone.statusCode !== 0) {
-		throw new Error(`clone exited with ${clone.statusCode}: ${mask(clone.stderr ?? "")}`);
+	try {
+		await vm.fs.writeTextFile("/tmp/clone.sh", cloneScript(ref));
+		const clone = await vm.exec({
+			command: "bash /tmp/clone.sh",
+			env: { GITHUB_TOKEN: env.GITHUB_TOKEN },
+			timeoutMs: 5 * 60_000,
+		});
+		if (clone.statusCode !== 0) {
+			throw new Error(`clone exited with ${clone.statusCode}: ${mask(clone.stderr ?? "")}`);
+		}
+		await vm.fs.writeTextFile("/tmp/models.json", JSON.stringify(models));
+		for (const agent of agents) {
+			await vm.fs.writeTextFile(`/tmp/prompts/${agent.name}.md`, agent.prompt);
+		}
+		await vm.fs.writeTextFile("/tmp/job.sh", script(agents, record));
+		// An exec returns once nothing holds its output open, so the job detaches.
+		await vm.exec({
+			command: "setsid -f bash /tmp/job.sh < /dev/null > /dev/null 2>&1",
+			env: { NEON_AI_GATEWAY_TOKEN: env.NEON_AI_GATEWAY_TOKEN },
+		});
+		return vmId;
+	} catch (error) {
+		await stopVm(vmId);
+		throw error;
 	}
-	await vm.fs.writeTextFile("/tmp/models.json", JSON.stringify(models));
-	for (const agent of agents) {
-		await vm.fs.writeTextFile(`/tmp/prompts/${agent.name}.md`, agent.prompt);
-	}
-	await vm.fs.writeTextFile("/tmp/job.sh", script(agents, record));
-	// An exec returns once nothing holds its output open, so the job detaches.
-	await vm.exec({
-		command: "setsid -f bash /tmp/job.sh < /dev/null > /dev/null 2>&1",
-		env: { NEON_AI_GATEWAY_TOKEN: env.NEON_AI_GATEWAY_TOKEN },
-	});
-	return vmId;
 }
 
-// Agents can echo the gateway token; nothing read from a VM is stored or posted with it.
+// Agents can echo the gateway token into their messages and log.
 const mask = (text: string) =>
 	text.replaceAll(env.GITHUB_TOKEN, "***").replaceAll(env.NEON_AI_GATEWAY_TOKEN, "***");
 
@@ -363,6 +368,8 @@ async function commitChanges(vmId: string, base: string, branch: string, raw: st
 	for (let i = 0; i < fields.length; i += 2) {
 		const [oldMode, newMode, , , status] = fields[i].slice(1).split(" ");
 		const path = fields[i + 1];
+		// A factory branch runs the repository's workflows with its secrets, so agents can't change them.
+		if (path.startsWith(".github/workflows/")) throw new Error(`the job changed ${path}`);
 		if (status === "D") {
 			tree.push({ path, mode: oldMode, type: "blob", sha: null });
 			continue;
@@ -423,10 +430,12 @@ async function comment(issue: number, body: string): Promise<string> {
 
 const SentryIssue = z.object({ id: z.string(), title: z.string(), permalink: z.string() });
 
+// Anyone with a browser app's DSN can create a Sentry issue, so a person picks which ones the
+// factory fixes by assigning them.
 function unresolvedErrors() {
 	return sentry(
 		z.array(SentryIssue),
-		`/projects/${env.SENTRY_ORG}/${env.SENTRY_PROJECT}/issues/?query=is:unresolved&statsPeriod=14d`,
+		`/projects/${env.SENTRY_ORG}/${env.SENTRY_PROJECT}/issues/?query=${encodeURIComponent("is:unresolved is:assigned")}&statsPeriod=14d`,
 	);
 }
 
