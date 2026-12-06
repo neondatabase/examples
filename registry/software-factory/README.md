@@ -1,14 +1,16 @@
 # Software factory
 
-This Neon Function runs a software factory for one GitHub repository. It watches the repository and a Sentry project, and starts a coding agent for each new signal:
+A starting point for your own software factory: one Neon Function that turns signals into coding-agent jobs and decides what happens with each result. It ships with three example assembly lines for one GitHub repository and a Sentry project. Keep the ones you need, delete the rest, and add your own.
 
-| Signal | What the factory does |
+| Example signal | What the factory does |
 | --- | --- |
 | A Sentry issue assigned to the factory | An agent fixes the root cause, and the factory opens a pull request for review. With `SENTRY_AUTO_MERGE=true`, it merges the fix and resolves the issue. |
 | A GitHub issue | An agent implements it, and the factory opens a pull request that closes the issue. |
 | A GitHub pull request | Three agents review it for security, user experience, and engineering, and each posts a comment. |
 
-Only issues and pull requests from people who can push to the repository start jobs. Anyone with a browser app's DSN can create a Sentry issue, so only unresolved issues assigned to `SENTRY_ASSIGNEE` (the `#factory` team by default) start one. A pull request the factory opens gets reviewed like any other.
+Each assembly line is a signal in `signals()`, which decides what starts a job, and a case in `publish()`, which decides what happens with its result. Changing a rule, such as who can start a job, which agents run, or whether a fix waits for review or merges on its own, is a code change you can hand to your coding agent. [Make it your own](#make-it-your-own) shows where each piece lives.
+
+The example rules are conservative. Only issues and pull requests from people who can push to the repository start jobs. Anyone with a browser app's DSN can create a Sentry issue, so only unresolved issues assigned to `SENTRY_ASSIGNEE` (the `#factory` team by default) start one. A pull request the factory opens gets reviewed like any other.
 
 The agents are [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) on Claude Opus 5.5 through [Neon AI Gateway](https://neon.com/docs/ai-gateway/overview), each job in its own [Freestyle](https://freestyle.sh) VM. A Function Trigger runs a tick every minute, and jobs live in the branch's Postgres.
 
@@ -81,16 +83,12 @@ npx add-mcp https://<branch-id>-softwarefactory.compute.<cell>.us-east-2.aws.neo
   --header "Authorization: Bearer $FACTORY_TOKEN"
 ```
 
-## Known limits
+## Make it your own
 
-- **Sentry events are untrusted.** Error messages and request data can carry text from anyone who uses the app, so a crafted event can steer the fix of an issue you assign to the factory. Fixes wait for review unless `SENTRY_AUTO_MERGE` is `true`, and a fix's pull request gets the three reviews like any other.
-- **Factory branches run your CI.** The factory pushes `factory/<key>` branches to the repository, so `push` and `pull_request` workflows and preview deploys run their code with the repository's secrets before anyone reviews it. The factory refuses to commit a change under `.github/workflows/`. Use a fine-grained token without the Workflows permission.
-- **Agents hold the AI Gateway token.** It is in each VM's environment, and VMs have open internet access, so an agent steered by a prompt injection can send it elsewhere. The factory masks it in everything it stores or posts. Set a spending limit on AI Gateway.
-- **Job titles and logs reach your MCP client.** `list_jobs` and `get_job` return text from issues and Sentry events. Treat it as untrusted in the agent that reads it.
-- **Polling.** The factory sees new signals within a minute and reads the 100 most recent open issues and pull requests.
-
-## Customize
-
-- **Signals.** Add a source in `signals()`. A signal is a key, a kind, and a plan: which ref to check out, which agents to run, and whether to commit their changes.
+- **Remove a signal.** Delete its source in `signals()`. For example, drop the reviews if your repository already has review agents. To drop Sentry, also delete the Sentry helpers (`sentry`, `assignedErrors`, `latestEvent`, `resolveError`, and `fixPrompt`), the `fix` kind from `Kind` and `publish()`, and the `SENTRY_*` variables from the schema at the top of the module and from `neon.ts`.
+- **Add a signal.** Return another signal from `signals()`: a key that is unique per piece of work (it becomes the `jobs` table's primary key), a kind, a title, the `data` its `publish()` case reads, and a `plan()` with the ref to check out, the agents to run, and whether to commit their changes. A Linear ticket, a failed deploy, or a Slack message works the same way as a GitHub issue. A new kind also needs an entry in `Kind`, a branch in `publish()` unless its result is a pull request like a change's, and, unless its one agent is named `agent`, a branch in `agentsOf`.
+- **Change an assembly line's rules.** `byPushers` decides which GitHub authors start jobs, and `SENTRY_ASSIGNEE` which Sentry issues. `publish()` decides whether a result becomes a pull request, a merge, or a review comment. `MAX_RUNNING` caps how many jobs run at once.
 - **Agents.** Edit the prompts. Reviewers are the `REVIEWERS` list.
 - **Model.** `MODEL` is any Anthropic model id AI Gateway serves.
+
+When the rules outgrow one file, with approvals, plans that span several steps, and checks between them, a factory framework such as [Fractal](https://fractal.how) declares each flow's steps, gates, and human decisions as code.
