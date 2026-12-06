@@ -83,18 +83,10 @@ npx add-mcp https://<branch-id>-softwarefactory.compute.<cell>.us-east-2.aws.neo
   --header "Authorization: Bearer $FACTORY_TOKEN"
 ```
 
-## Known limits
-
-- **Sentry events are untrusted.** Error messages and request data can carry text from anyone who uses the app, so a crafted event can steer the fix of an issue you assign to the factory. Fixes wait for review unless `SENTRY_AUTO_MERGE` is `true`, and a fix's pull request gets the three reviews like any other.
-- **Factory branches run your CI.** The factory pushes `factory/<key>` branches to the repository, so `push` and `pull_request` workflows and preview deploys run their code with the repository's secrets before anyone reviews it. The factory refuses to commit a change under `.github/workflows/`. Use a fine-grained token without the Workflows permission.
-- **Agents hold the AI Gateway token.** It is in each VM's environment, and VMs have open internet access, so an agent steered by a prompt injection can send it elsewhere. The factory masks it in everything it stores or posts. Set a spending limit on AI Gateway.
-- **Job titles and logs reach your MCP client.** `list_jobs` and `get_job` return text from issues and Sentry events. Treat it as untrusted in the agent that reads it.
-- **Polling.** The factory sees new signals within a minute and reads the 100 most recent open issues and pull requests.
-
 ## Make it your own
 
-- **Remove a signal.** Delete its source in `signals()`. For example, drop the reviews if your repository already has review agents. To drop Sentry, also delete the Sentry helpers (`assignedErrors`, `latestEvent`, `resolveError`, and `fixPrompt`), the `fix` case in `publish()`, and the `SENTRY_*` variables from the schema at the top of the module and from `neon.ts`.
-- **Add a signal.** Return another signal from `signals()`: a key that is unique per piece of work (it becomes the `jobs` table's primary key), a kind, a title, the `data` its `publish()` case reads, and a `plan()` with the ref to check out, the agents to run, and whether to commit their changes. A Linear ticket, a failed deploy, or a Slack message works the same way as a GitHub issue. A new kind also needs an entry in `Kind`, a case in `publish()`, and, unless its one agent is named `agent`, a case in `agentsOf`.
+- **Remove a signal.** Delete its source in `signals()`. For example, drop the reviews if your repository already has review agents. To drop Sentry, also delete the Sentry helpers (`sentry`, `assignedErrors`, `latestEvent`, `resolveError`, and `fixPrompt`), the `fix` kind from `Kind` and `publish()`, and the `SENTRY_*` variables from the schema at the top of the module and from `neon.ts`.
+- **Add a signal.** Return another signal from `signals()`: a key that is unique per piece of work (it becomes the `jobs` table's primary key), a kind, a title, the `data` its `publish()` case reads, and a `plan()` with the ref to check out, the agents to run, and whether to commit their changes. A Linear ticket, a failed deploy, or a Slack message works the same way as a GitHub issue. A new kind also needs an entry in `Kind`, a branch in `publish()` unless its result is a pull request like a change's, and, unless its one agent is named `agent`, a branch in `agentsOf`.
 - **Change an assembly line's rules.** `byPushers` decides which GitHub authors start jobs, and `SENTRY_ASSIGNEE` which Sentry issues. `publish()` decides whether a result becomes a pull request, a merge, or a review comment. `MAX_RUNNING` caps how many jobs run at once.
 - **Agents.** Edit the prompts. Reviewers are the `REVIEWERS` list.
 - **Model.** `MODEL` is any Anthropic model id AI Gateway serves.
