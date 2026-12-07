@@ -213,7 +213,7 @@ feature once.
 ### 3. Add the index entry
 
 Append to `templates` in `registry.json`. The order of `templates` is the listing order: the
-[Functions page](https://neon.com/functions) shows the first six, and the
+[Functions page](https://neon.com/functions) shows the first entries, and the
 [templates catalog](https://neon.com/functions/templates) and `neon functions templates list`
 follow the same order.
 
