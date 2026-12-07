@@ -20,6 +20,7 @@ const query = realtime.query(
   ),
 );
 
+// Validated demand becomes ordinary parameterized SQL over the authorized parent.
 const sealSubset = createPaginationSubsetSealer(query, {
   validate(demand) {
     if (demand.limit > 100) throw new Error('Requested limit exceeds 100');

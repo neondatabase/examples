@@ -42,7 +42,20 @@ Running setup again preserves existing tasks.
 - `web/src/transport.ts`: typed Hono RPC plus `createQuerySealer`.
 - `src/server.ts`: the application's sealing route and Postgres mutations.
 
-The code panels in the app display these actual client/server source files.
+The code panels display the actual client/server source files, the parent result
+columns and the latest typed demand. The pagination wrapper waits for the existing
+on-demand admission metadata and derives supported ordering types automatically;
+it does not download all parent rows or ask the application for a schema.
+
+`createPaginationSubsetSealer` validates the forwarded mappings and creates ordinary
+parameterized subset SQL with matching casts/collation. The Realtime backend has
+no pagination-specific markers or rewriting. The declarative helper supports bool,
+int2, int4, text, varchar and UUID with default decoding; other comparison semantics
+use custom `compare`/`createDemand` callbacks and matching application sealing.
+The existing optional `validate` callback limits pages to 100 original rows.
+
+The Hono RPC request and response types flow through the existing transport,
+including the metadata-derived demand. No transport or row encoding change is required.
 
 ```sh
 npm run typecheck

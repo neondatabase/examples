@@ -12,6 +12,8 @@ const loading = element('#loading', HTMLElement);
 const boundary = element('#delete-boundary', HTMLButtonElement);
 function render() {
   const state = paginated.getSnapshot();
+  element('#columns', HTMLElement).textContent =
+    JSON.stringify(paginated.getColumns(), null, 2) ?? 'Waiting for admission.';
   renderTasks(state.data, true);
   element('#visible', HTMLElement).textContent = String(state.data.length);
   element('#status', HTMLElement).textContent = `${state.status} · one live range`;

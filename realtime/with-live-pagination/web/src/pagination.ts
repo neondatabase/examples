@@ -2,6 +2,7 @@ import { createRealtimeClient, createPaginationOrdering } from '@neon/realtime/c
 import { sealer, websocketUrl } from './transport';
 
 const client = createRealtimeClient({ url: websocketUrl.href });
+// Ordering types come from parent admission metadata, before the first page is requested.
 export const paginated = client.subscribePaginated({
   pageSize: 25,
   ordering: createPaginationOrdering([{ column: 'priority', direction: 'desc' }, { column: 'id' }]),
