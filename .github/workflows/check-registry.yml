@@ -41,6 +41,7 @@ jobs:
         with:
           persist-credentials: false
 
+      # Fork PRs cannot mint OIDC tokens.
       - name: Setup JFrog CLI with OIDC
         if: ${{ !github.event.pull_request.head.repo.fork }}
         id: setup-jfrog
@@ -87,10 +88,7 @@ jobs:
             cat > "$cfg" <<'EOF'
           registry=https://databricks.jfrog.io/artifactory/api/npm/db-npm/
           //databricks.jfrog.io/artifactory/api/npm/db-npm/:_authToken=${NODE_AUTH_TOKEN}
-          always-auth=true
           EOF
-            trap 'rm -f "$cfg"' EXIT
-            NPM_CONFIG_USERCONFIG="$cfg" node .github/scripts/check-registry.mjs
-          else
-            node .github/scripts/check-registry.mjs
+            export NPM_CONFIG_USERCONFIG="$cfg"
           fi
+          node .github/scripts/check-registry.mjs
