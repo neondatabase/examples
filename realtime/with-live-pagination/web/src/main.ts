@@ -88,10 +88,9 @@ element('#add', HTMLFormElement).addEventListener('submit', async (event) => {
     showError(reason);
   }
 });
+render();
 try {
   await refreshTotal();
-  await loadNextPage();
-  render();
 } catch (reason) {
   showError(reason);
 }
