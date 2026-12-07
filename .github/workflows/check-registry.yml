@@ -19,23 +19,27 @@ on:
     - cron: "30 7 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: read
-  id-token: write
+permissions: {}
 
 jobs:
   check:
     name: Check registry
-    # Fork PRs cannot mint OIDC tokens, and the protected group cannot reach npmjs.
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('{"group":"neondatabase-protected-runner-group","labels":"linux-ubuntu-latest"}') }}
+    permissions:
+      contents: read
+      id-token: write
+    runs-on:
+      group: databricks-ghec-untrusted-runner-group
+      labels: linux-ubuntu-latest-untrusted-2core-8gb
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@05e31511f85b41b11d1cf0ef85d0992719546e2c # v2.21.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
 
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup JFrog CLI with OIDC
         if: ${{ !github.event.pull_request.head.repo.fork }}
@@ -45,18 +49,11 @@ jobs:
           JF_URL: https://databricks.jfrog.io
         with:
           oidc-provider-name: github-actions
-
-      - name: Configure npm registry (Databricks JFrog mirror)
-        if: ${{ !github.event.pull_request.head.repo.fork }}
-        run: |
-          cat > ~/.npmrc <<EOF
-          registry=https://databricks.jfrog.io/artifactory/api/npm/db-npm/
-          //databricks.jfrog.io/artifactory/api/npm/db-npm/:_authToken=${{ steps.setup-jfrog.outputs.oidc-token }}
-          always-auth=true
-          EOF
+          disable-auto-build-publish: true
+          disable-auto-evidence-collection: true
 
       - name: Set up Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
 
@@ -66,10 +63,34 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           tag=$(gh release list --repo neondatabase/neon-pkgs --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("neon@"))][0].tagName')
+          if [ -z "$tag" ]; then
+            echo "::error::No neon@* release found in neondatabase/neon-pkgs"
+            exit 1
+          fi
           gh release download "$tag" --repo neondatabase/neon-pkgs --pattern neon-linux-x64 --dir "$RUNNER_TEMP"
           chmod +x "$RUNNER_TEMP/neon-linux-x64"
           echo "NEON_CLI=$RUNNER_TEMP/neon-linux-x64" >> "$GITHUB_ENV"
 
       - name: Check templates
-        run: node .github/scripts/check-registry.mjs
+        env:
+          IS_FORK: ${{ github.event.pull_request.head.repo.fork == true }}
+          NODE_AUTH_TOKEN: ${{ steps.setup-jfrog.outputs.oidc-token }}
+        run: |
+          if [ "$IS_FORK" != "true" ]; then
+            if [ -z "$NODE_AUTH_TOKEN" ]; then
+              echo "::error::JFrog OIDC token is empty; cannot configure npm registry"
+              exit 1
+            fi
+            cfg="$RUNNER_TEMP/jfrog.npmrc"
+            cat > "$cfg" <<'EOF'
+          registry=https://databricks.jfrog.io/artifactory/api/npm/db-npm/
+          //databricks.jfrog.io/artifactory/api/npm/db-npm/:_authToken=${NODE_AUTH_TOKEN}
+          always-auth=true
+          EOF
+            trap 'rm -f "$cfg"' EXIT
+            NPM_CONFIG_USERCONFIG="$cfg" node .github/scripts/check-registry.mjs
+          else
+            node .github/scripts/check-registry.mjs
+          fi
