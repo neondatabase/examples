@@ -17,12 +17,6 @@ const env = z
 		SENTRY_ORG: z.string().min(1),
 		SENTRY_PROJECT: z.string().min(1),
 		SENTRY_TOKEN: z.string().min(1),
-		// Sentry can assign an issue by itself from fields an event's sender writes, so only issues
-		// assigned to this one user or team (#slug) start jobs.
-		SENTRY_ASSIGNEE: z
-			.string()
-			.regex(/^#?[\w.@+-]+$/, "a Sentry username, email, or #team")
-			.default("#factory"),
 		FREESTYLE_API_KEY: z.string().min(1),
 		// The only thing protecting /mcp.
 		FACTORY_TOKEN: z.string().min(32),
@@ -438,10 +432,8 @@ async function comment(issue: number, body: string): Promise<string> {
 
 const SentryIssue = z.object({ id: z.string(), title: z.string(), permalink: z.string() });
 
-// Anyone with a browser app's DSN can create a Sentry issue, so a person picks which ones the
-// factory fixes by assigning them to SENTRY_ASSIGNEE.
-function assignedErrors() {
-	const query = encodeURIComponent(`is:unresolved assigned:${env.SENTRY_ASSIGNEE}`);
+function unresolvedErrors() {
+	const query = encodeURIComponent("is:unresolved");
 	return sentry(
 		z.array(SentryIssue),
 		`/projects/${env.SENTRY_ORG}/${env.SENTRY_PROJECT}/issues/?query=${query}&statsPeriod=14d`,
@@ -561,7 +553,7 @@ function task(key: string, request: string, base: string, data: Job["data"] = {}
 async function signals(): Promise<Signal[]> {
 	const [base, errors, issues, pulls] = await Promise.all([
 		defaultBranch(),
-		assignedErrors(),
+		unresolvedErrors(),
 		openIssues(),
 		openPulls(),
 	]);

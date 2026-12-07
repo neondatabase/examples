@@ -51,11 +51,6 @@
 			"required": true
 		},
 		{
-			"name": "SENTRY_ASSIGNEE",
-			"description": "The Sentry user or team (#slug) whose assigned issues the factory fixes. Defaults to #factory. Keep Sentry ownership rules and suspect commits from assigning to it.",
-			"required": false
-		},
-		{
 			"name": "SENTRY_AUTO_MERGE",
 			"description": "true merges Sentry fixes and resolves their issues without review. Leave it unset for an app whose DSN is public, such as any browser app.",
 			"required": false
