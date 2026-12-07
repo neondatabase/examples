@@ -90,5 +90,6 @@ npx add-mcp https://<branch-id>-softwarefactory.compute.<cell>.us-east-2.aws.neo
 - **Change an assembly line's rules.** `byPushers` decides which GitHub authors start jobs, and `SENTRY_ASSIGNEE` which Sentry issues. `publish()` decides whether a result becomes a pull request, a merge, or a review comment. `MAX_RUNNING` caps how many jobs run at once.
 - **Agents.** Edit the prompts. Reviewers are the `REVIEWERS` list.
 - **Model.** `MODEL` is any Anthropic model id AI Gateway serves.
+- **Harness and key.** By default each agent is Pi on AI Gateway, through the `neon` provider in `models`. Pi is only a suggestion: any harness that runs headless, such as Claude Code, Codex, or the Cursor CLI, works with its own subscription or API key. Change the install and agent commands in `script()`, replace `models` with that harness's config, and pass its key to the job in `startVm()` instead of `NEON_AI_GATEWAY_TOKEN`. Add the key to the schema at the top of the module, to `.env.local`, and to `mask`. The factory reads each agent's final message from its standard output.
 
 When the rules outgrow one file, with approvals, plans that span several steps, and checks between them, a factory framework such as [Fractal](https://fractal.how) declares each flow's steps, gates, and human decisions as code.
