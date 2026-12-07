@@ -9,15 +9,20 @@ Realtime v4 backend. It is not yet registered as a `neon bootstrap` template.
 
 Use Node 22 or later. Configure the matching Postgres and Realtime endpoint in
 `.env.local` using `.env.example`. The sealing secret stays on the app server.
-For unreleased SDKs, install the candidate package tarballs in place of the npm
-versions declared in `package.json`:
+Install dependencies using the published SDK:
+
+```sh
+npm install
+```
+
+For unreleased SDKs, use this command **instead** to install the candidate tarball
+and the other dependencies together:
 
 ```sh
 npm install --no-save /path/to/realtime-preview.tgz
 ```
 
 ```sh
-npm install
 npm run db:setup
 npm run dev
 ```
