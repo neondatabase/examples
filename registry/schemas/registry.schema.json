@@ -94,6 +94,10 @@
 						"pattern": "^https://",
 						"maxLength": 2048,
 						"description": "Display-only partner site. The CLI never fetches it."
+					},
+					"featured": {
+						"type": "boolean",
+						"description": "Display-only. Set by Neon, not by contributors: neon.com lists featured templates at the top of the templates page. The CLI ignores it."
 					}
 				}
 			}
