@@ -93,4 +93,4 @@ npx add-mcp https://<branch-id>-softwarefactory.compute.<cell>.us-east-2.aws.neo
 
 When the rules outgrow one file, with approvals, plans that span several steps, and checks between them, a factory framework such as [Fractal](https://fractal.how) declares each flow's steps, gates, and human decisions as code.
 
-To build a factory from scratch instead, paste the [software factory starter prompt](https://neon.com/docs/ai/software-factory-starter-prompt) into your coding agent. It builds the design from [Building a software factory on Neon](https://neon.com/blog/building-a-software-factory-on-neon): a `work_items` table in Postgres, a `tick()` loop with caps, and an expiring branch of production for every request.
+To build a factory from scratch instead of starting from this template, paste the [software factory starter prompt](https://neon.com/docs/ai/software-factory-starter-prompt) into your coding agent. It builds the design from [Building a software factory on Neon](https://neon.com/blog/building-a-software-factory-on-neon): a `work_items` table in Postgres, a `tick()` loop with caps, and an expiring branch of production for every request.
