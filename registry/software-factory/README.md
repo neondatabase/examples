@@ -10,7 +10,7 @@ A starting point for your own software factory: one Neon Function that turns sig
 
 Each assembly line is a signal in `signals()`, which decides what starts a job, and a case in `publish()`, which decides what happens with its result. Changing a rule, such as who can start a job, which agents run, or whether a fix waits for review or merges on its own, is a code change you can hand to your coding agent. [Make it your own](#make-it-your-own) shows where each piece lives.
 
-Only issues and pull requests from people who can push to the repository start jobs, and a pull request the factory opens gets reviewed like any other. Every unresolved Sentry issue starts a fix, and anyone with a browser app's DSN can create one, so a fix opens a pull request for review unless you set `SENTRY_AUTO_MERGE=true`. Its agent runs before that review, with the AI Gateway token in its environment, and its branch lands in your repository, where workflows that run on `push` or `pull_request` execute the branch's code with your secrets. Keep secrets out of those workflows, or put them behind an environment with required reviewers.
+Only issues and pull requests from people who can push to the repository start jobs. Every unresolved Sentry issue starts a fix, and anyone with a browser app's DSN can create one, so a fix opens a pull request for review unless you set `SENTRY_AUTO_MERGE=true`. Its agent runs before that review with the AI Gateway token in its environment, so a crafted event can lead it to send the token out. Its branch lands in your repository, where workflows that run on `push` or `pull_request` execute the branch's code with your secrets and the workflow's `GITHUB_TOKEN`. Keep secrets out of those workflows, or put them behind an environment with required reviewers. The factory reviews its own pull requests too, but its reviewers load the branch's `.pi` config, so for a Sentry fix the review that counts is a person's.
 
 The agents are [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) on Claude Opus 5.5 through [Neon AI Gateway](https://neon.com/docs/ai-gateway/overview), each job in its own [Freestyle](https://freestyle.sh) VM. A Function Trigger runs a tick every minute, and jobs live in the branch's Postgres.
 
@@ -67,7 +67,7 @@ neon functions get softwarefactory
 
 The deploy provisions AI Gateway, deploys the function, and creates the trigger. The function refuses to load when a variable is missing or `FACTORY_TOKEN` is shorter than 32 characters.
 
-The first ticks start a fix for each unresolved issue in the Sentry project, up to the 100 most recently seen, and Sentry fixes claim free slots before GitHub issues and reviews. Resolve or archive the issues you don't want fixed before you deploy.
+The first ticks start a fix for each unresolved issue in the Sentry project, up to the 100 most recently seen, and Sentry fixes claim free slots before GitHub issues and reviews. Resolve or archive the issues you don't want fixed before you deploy. Someone who keeps sending new errors through the DSN can hold every slot the same way.
 
 ## MCP server
 
