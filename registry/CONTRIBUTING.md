@@ -238,6 +238,10 @@ even when the template wraps a third-party SDK. Set them only when another compa
 template. Set `logoDark` when `logo` is dark on a transparent background; listings show it in dark
 mode and fall back to `logo` without it.
 
+`featured` is set by Neon, not by contributors, so leave it out of your entry. When it is `true`,
+the templates page on neon.com lists the template at the top. It lives in the index rather than in
+`template.json` because Neon decides it, not the template's author. The CLI ignores it.
+
 #### Templates hosted in another repo
 
 A partner can keep the template in its own public GitHub repo while Neon keeps the index entry.
@@ -392,4 +396,7 @@ field in a template until a CLI release that understands it is out. `neon` 8.11.
 validate each `template.json` against the schema served from neon.com, also with
 `NEON_FUNCTION_REGISTRY_DIR`, and that schema has `additionalProperties: false`. Merge a new
 template field into `schemas/` and wait for neon.com to serve it before a template uses the field. Display-only index fields
-(`logo`, `logoDark`, `website`, `categories`) may land here; the CLI never fetches them.
+(`logo`, `logoDark`, `website`, `categories`, `featured`) may land here; the CLI never fetches them.
+Current `neon` versions validate all of `registry.json` against the schema neon.com serves, so add
+a new index field to `schemas/registry.schema.json` and wait for neon.com to serve it before an
+entry sets it. Otherwise the whole index fails validation and those versions list no templates.
