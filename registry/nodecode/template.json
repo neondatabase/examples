@@ -10,7 +10,7 @@
 	"environment": [
 		{
 			"name": "NODECODE_API_KEY",
-			"description": "Your Nodecode API key from https://nodecode.ai/dashboard (or created via crypto/x402). Keep it server-side.",
+			"description": "Your Nodecode API key from https://nodecode.ai/dashboard. Keep it server-side.",
 			"required": true
 		},
 		{
@@ -31,7 +31,7 @@
 		{
 			"id": "decide",
 			"title": "Classify or decide with Decide v1",
-			"description": "POST a prompt with optional system instruction, choices, and max_tokens for a deterministic classification or routing call on nodecode-decide-v1.",
+			"description": "POST a prompt with optional system instruction, choices, and max_tokens for a deterministic classification or routing call on nodecode-decide-v1. With choices, the decision is always one of them.",
 			"source": "functions/decide.ts",
 			"route": "/decide",
 			"recommended": true

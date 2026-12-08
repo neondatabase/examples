@@ -21,13 +21,11 @@ const ImageRequest = z.object({
 	response_format: z.enum(["b64_json", "url"]).optional(),
 });
 
-const ImageItem = z
-	.object({
-		b64_json: z.string().optional(),
-		url: z.string().optional(),
-		revised_prompt: z.string().optional(),
-	})
-	.passthrough();
+const ImageItem = z.object({
+	b64_json: z.string().optional(),
+	url: z.url({ protocol: /^https$/ }).optional(),
+	revised_prompt: z.string().optional(),
+});
 
 const ImageResponse = z.object({
 	created: z.number().optional(),
@@ -38,7 +36,6 @@ const NodecodeError = z.object({
 	error: z.object({
 		message: z.string().optional(),
 		code: z.string().optional(),
-		refill: z.unknown().optional(),
 	}),
 });
 
@@ -64,8 +61,8 @@ export default {
 			return jsonError(`Body must be at most ${MAX_BODY_BYTES} bytes`, 413);
 		}
 
-		const text = await request.text();
-		if (Buffer.byteLength(text) > MAX_BODY_BYTES) {
+		const text = await readText(request, MAX_BODY_BYTES);
+		if (text === null) {
 			return jsonError(`Body must be at most ${MAX_BODY_BYTES} bytes`, 413);
 		}
 
@@ -118,12 +115,14 @@ function nodecodeError(status: number, headers: Headers, answer: unknown): Respo
 	if (status === 401 || status === 403) {
 		return jsonError("Nodecode rejected NODECODE_API_KEY", 502);
 	}
+	if (status === 402) {
+		return jsonError("Nodecode balance is empty; top it up at https://nodecode.ai/dashboard", 402);
+	}
 	const parsed = NodecodeError.safeParse(answer);
 	const detail = parsed.data?.error;
 	const message = detail?.message ?? `Nodecode request failed (${status})`;
 	const payload: Record<string, unknown> = { error: message };
 	if (detail?.code) payload.code = detail.code;
-	if (status === 402 && detail?.refill !== undefined) payload.refill = detail.refill;
 
 	const outHeaders: Record<string, string> = {};
 	if (status === 429) {
@@ -133,6 +132,24 @@ function nodecodeError(status: number, headers: Headers, answer: unknown): Respo
 
 	const outStatus = status >= 400 && status < 500 ? status : 502;
 	return Response.json(payload, { status: outStatus, headers: outHeaders });
+}
+
+async function readText(request: Request, maxBytes: number): Promise<string | null> {
+	if (!request.body) return "";
+	const reader = request.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		size += value.byteLength;
+		if (size > maxBytes) {
+			await reader.cancel();
+			return null;
+		}
+		chunks.push(value);
+	}
+	return Buffer.concat(chunks).toString("utf8");
 }
 
 function formatIssues(error: z.ZodError): string {

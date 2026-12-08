@@ -18,7 +18,7 @@ const ChatMessage = z.object({
 });
 
 const ChatRequest = z.object({
-	model: z.string().trim().min(1).max(128).default("nodecode-cyber-v1"),
+	model: z.enum(["nodecode-cyber-v1", "nodecode-decide-v1"]).default("nodecode-cyber-v1"),
 	messages: z.array(ChatMessage).min(1).max(200),
 	temperature: z.number().min(0).max(2).optional(),
 	top_p: z.number().min(0).max(1).optional(),
@@ -26,13 +26,11 @@ const ChatRequest = z.object({
 	reasoning_effort: z.enum(["low", "medium", "high"]).optional(),
 });
 
-const Usage = z
-	.object({
-		prompt_tokens: z.number().optional(),
-		completion_tokens: z.number().optional(),
-		total_tokens: z.number().optional(),
-	})
-	.passthrough();
+const Usage = z.object({
+	prompt_tokens: z.number().optional(),
+	completion_tokens: z.number().optional(),
+	total_tokens: z.number().optional(),
+});
 
 const ChatResponse = z.object({
 	id: z.string(),
@@ -59,7 +57,6 @@ const NodecodeError = z.object({
 		message: z.string().optional(),
 		type: z.string().optional(),
 		code: z.string().optional(),
-		refill: z.unknown().optional(),
 	}),
 });
 
@@ -85,8 +82,8 @@ export default {
 			return jsonError(`Body must be at most ${MAX_BODY_BYTES} bytes`, 413);
 		}
 
-		const text = await request.text();
-		if (Buffer.byteLength(text) > MAX_BODY_BYTES) {
+		const text = await readText(request, MAX_BODY_BYTES);
+		if (text === null) {
 			return jsonError(`Body must be at most ${MAX_BODY_BYTES} bytes`, 413);
 		}
 
@@ -144,12 +141,14 @@ function nodecodeError(status: number, headers: Headers, answer: unknown): Respo
 	if (status === 401 || status === 403) {
 		return jsonError("Nodecode rejected NODECODE_API_KEY", 502);
 	}
+	if (status === 402) {
+		return jsonError("Nodecode balance is empty; top it up at https://nodecode.ai/dashboard", 402);
+	}
 	const parsed = NodecodeError.safeParse(answer);
 	const detail = parsed.data?.error;
 	const message = detail?.message ?? `Nodecode request failed (${status})`;
 	const payload: Record<string, unknown> = { error: message };
 	if (detail?.code) payload.code = detail.code;
-	if (status === 402 && detail?.refill !== undefined) payload.refill = detail.refill;
 
 	const outHeaders: Record<string, string> = {};
 	if (status === 429) {
@@ -159,6 +158,24 @@ function nodecodeError(status: number, headers: Headers, answer: unknown): Respo
 
 	const outStatus = status >= 400 && status < 500 ? status : 502;
 	return Response.json(payload, { status: outStatus, headers: outHeaders });
+}
+
+async function readText(request: Request, maxBytes: number): Promise<string | null> {
+	if (!request.body) return "";
+	const reader = request.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		size += value.byteLength;
+		if (size > maxBytes) {
+			await reader.cancel();
+			return null;
+		}
+		chunks.push(value);
+	}
+	return Buffer.concat(chunks).toString("utf8");
 }
 
 function formatIssues(error: z.ZodError): string {

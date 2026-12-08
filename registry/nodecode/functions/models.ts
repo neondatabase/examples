@@ -9,18 +9,16 @@ const Config = z.object({
 	expectedToken: z.string().min(32),
 });
 
-const ModelEntry = z
-	.object({
-		id: z.string(),
-		object: z.string().optional(),
-		owned_by: z.string().optional(),
-		name: z.string().optional(),
-		kind: z.string().optional(),
-		context_length: z.number().nullable().optional(),
-		max_output_tokens: z.number().nullable().optional(),
-		pricing: z.record(z.string(), z.unknown()).optional(),
-	})
-	.passthrough();
+const ModelEntry = z.object({
+	id: z.string(),
+	object: z.string().optional(),
+	owned_by: z.string().optional(),
+	name: z.string().optional(),
+	kind: z.string().optional(),
+	context_length: z.number().nullable().optional(),
+	max_output_tokens: z.number().nullable().optional(),
+	pricing: z.record(z.string(), z.unknown()).optional(),
+});
 
 const ModelsResponse = z.object({
 	object: z.literal("list"),
