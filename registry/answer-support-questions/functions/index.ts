@@ -17,7 +17,7 @@ import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 import { parseHTML } from "linkedom";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import TurndownService from "turndown";
 import { Agent, fetch as pinnedFetch, type Response as FetchResponse } from "undici";
 import { z } from "zod";
@@ -174,7 +174,8 @@ const SYSTEM_PROMPT =
 const ASK_BODY_ERROR = "Send a JSON object body with question";
 const INDEX_BODY_ERROR = "Send a JSON object body";
 const GATEWAY_OFF_ERROR =
-	"AI Gateway is not enabled. Run `neon config add ai-gateway`, then `neon deploy --env .env.local`.";
+	"AI Gateway is not set up on this branch yet. Run `neon deploy --env .env.local`, then restart `neon dev`.";
+const UTC_MIDNIGHT = "(date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')";
 
 const pool = new Pool({
 	connectionString: process.env.DATABASE_URL?.replace("sslmode=require", "sslmode=verify-full"),
@@ -193,10 +194,26 @@ const turndown = new TurndownService({
 	bulletListMarker: "-",
 });
 
+async function withLock<T>(key: string, work: (db: PoolClient) => Promise<T>): Promise<T> {
+	const db = await pool.connect();
+	try {
+		await db.query("BEGIN");
+		await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [key]);
+		const result = await work(db);
+		await db.query("COMMIT");
+		return result;
+	} catch (error) {
+		await db.query("ROLLBACK").catch(() => undefined);
+		throw error;
+	} finally {
+		db.release();
+	}
+}
+
 function ensureSchema(): Promise<void> {
-	schema ??= (async () => {
-		await pool.query("CREATE EXTENSION IF NOT EXISTS vector");
-		await pool.query(
+	schema ??= withLock("support_schema", async (db) => {
+		await db.query("CREATE EXTENSION IF NOT EXISTS vector");
+		await db.query(
 			`CREATE TABLE IF NOT EXISTS support_chunks (
 				source_url text NOT NULL,
 				chunk_index integer NOT NULL,
@@ -207,11 +224,11 @@ function ensureSchema(): Promise<void> {
 				PRIMARY KEY (source_url, chunk_index)
 			)`,
 		);
-		await pool.query(
+		await db.query(
 			`CREATE INDEX IF NOT EXISTS support_chunks_embedding_idx
 			 ON support_chunks USING hnsw (embedding vector_cosine_ops)`,
 		);
-		await pool.query(
+		await db.query(
 			`CREATE TABLE IF NOT EXISTS support_conversations (
 				id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 				user_id text NOT NULL,
@@ -223,7 +240,7 @@ function ensureSchema(): Promise<void> {
 				created_at timestamptz NOT NULL DEFAULT now()
 			)`,
 		);
-	})().catch((error) => {
+	}).catch((error) => {
 		schema = undefined;
 		throw error;
 	});
@@ -414,21 +431,18 @@ function extractHtml(
 	const { document: fragment } = parseHTML(
 		`<!doctype html><html><body>${article.content}</body></html>`,
 	);
-	fragment.querySelectorAll("a[href]").forEach((element) => {
-		element.setAttribute(
-			"href",
-			new URL(element.getAttribute("href")!, base).href,
-		);
-	});
 	fragment
 		.querySelectorAll('img[src^="data:"]')
 		.forEach((element) => element.remove());
-	fragment.querySelectorAll("img[src]").forEach((element) => {
-		element.setAttribute(
-			"src",
-			new URL(element.getAttribute("src")!, base).href,
-		);
-	});
+	for (const [selector, attribute] of [["a[href]", "href"], ["img[src]", "src"]] as const) {
+		fragment.querySelectorAll(selector).forEach((element) => {
+			try {
+				element.setAttribute(attribute, new URL(element.getAttribute(attribute)!, base).href);
+			} catch {
+				element.removeAttribute(attribute);
+			}
+		});
+	}
 
 	return {
 		title: article.title?.trim() || title,
@@ -558,12 +572,10 @@ function jsonBody<T extends z.ZodType>(schema: T, generalMessage: string) {
 	});
 }
 
-function limitBody(generalMessage: string) {
-	return bodyLimit({
-		maxSize: MAX_BODY_BYTES,
-		onError: (c) => c.json({ error: generalMessage }, 400),
-	});
-}
+const limitBody = bodyLimit({
+	maxSize: MAX_BODY_BYTES,
+	onError: (c) => c.json({ error: `Body must be at most ${MAX_BODY_BYTES / 1024} KB` }, 413),
+});
 
 async function runIndex(c: Context, body: z.infer<typeof indexBody>): Promise<Response> {
 	const limit = Math.min(body.limit ?? MAX_PAGES_PER_INDEX, MAX_PAGES_PER_INDEX);
@@ -677,27 +689,56 @@ async function escalateToSlack(text: string): Promise<void> {
 	}
 }
 
+function secondsUntilUtcMidnight(): number {
+	const now = new Date();
+	return Math.ceil((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) - now.getTime()) / 1000);
+}
+
+function reserveQuestion(userId: string, question: string): Promise<string | null> {
+	return withLock(`support_user:${userId}`, async (db) => {
+		const { rows: counts } = await db.query<{ asked: number }>(
+			`SELECT count(*)::int AS asked FROM support_conversations WHERE user_id = $1 AND created_at >= ${UTC_MIDNIGHT}`,
+			[userId],
+		);
+		if (counts[0]!.asked >= QUESTIONS_PER_USER_PER_DAY) return null;
+		const { rows } = await db.query<{ id: string }>(
+			"INSERT INTO support_conversations (user_id, question) VALUES ($1, $2) RETURNING id",
+			[userId, question],
+		);
+		return rows[0]!.id;
+	});
+}
+
+function markEscalated(userId: string, conversationId: string, message: string): Promise<boolean> {
+	return withLock(`support_user:${userId}`, async (db) => {
+		const { rows } = await db.query<{ escalated: number }>(
+			`SELECT count(*)::int AS escalated FROM support_conversations
+			 WHERE user_id = $1 AND escalated AND created_at >= ${UTC_MIDNIGHT}`,
+			[userId],
+		);
+		await db.query("UPDATE support_conversations SET escalated = true, answer = $2 WHERE id = $1", [conversationId, message]);
+		return rows[0]!.escalated < ESCALATIONS_PER_USER_PER_DAY;
+	});
+}
+
 async function ask(c: Context<Env>, caller: JWTPayload, question: string): Promise<Response> {
-	let usage: { asked: number; escalated: number };
+	let reserved: string | null;
 	try {
 		await ensureSchema();
-		const { rows: counts } = await pool.query<{ asked: number; escalated: number }>(
-			`SELECT count(*)::int AS asked, count(*) FILTER (WHERE escalated)::int AS escalated
-			 FROM support_conversations WHERE user_id = $1 AND created_at >= date_trunc('day', now())`,
-			[caller.sub],
-		);
-		usage = counts[0] ?? { asked: 0, escalated: 0 };
+		reserved = await reserveQuestion(caller.sub!, question);
 	} catch (error) {
 		console.error("[answer-support-questions] usage check failed:", error);
 		return c.json({ error: "Lookup failed" }, 502);
 	}
-	if (usage.asked >= QUESTIONS_PER_USER_PER_DAY) {
-		return c.json({ error: `Daily limit of ${QUESTIONS_PER_USER_PER_DAY} questions reached. Try again tomorrow.` }, 429);
+	const conversationId = reserved;
+	if (!conversationId) {
+		return c.json({ error: `Daily limit of ${QUESTIONS_PER_USER_PER_DAY} questions reached. Try again tomorrow.` }, 429, {
+			"retry-after": String(secondsUntilUtcMidnight()),
+		});
 	}
 
 	let matches: Match[];
 	try {
-		await ensureSchema();
 		const [vector] = await embed([question], "query");
 		matches = await search(vector!);
 	} catch (error) {
@@ -722,12 +763,11 @@ async function ask(c: Context<Env>, caller: JWTPayload, question: string): Promi
 		});
 	}
 
-	const { rows } = await pool.query<{ id: string }>(
-		`INSERT INTO support_conversations (user_id, question, sources, best_score, escalated)
-		 VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		[caller.sub, question, JSON.stringify(sources), bestScore, relevant.length === 0],
-	);
-	const conversationId = rows[0]!.id;
+	await pool.query("UPDATE support_conversations SET sources = $2, best_score = $3 WHERE id = $1", [
+		conversationId,
+		JSON.stringify(sources),
+		bestScore,
+	]);
 
 	const headers = {
 		"content-type": "text/event-stream; charset=utf-8",
@@ -738,12 +778,11 @@ async function ask(c: Context<Env>, caller: JWTPayload, question: string): Promi
 	if (relevant.length === 0) {
 		const message =
 			"The documentation doesn't cover this, so we've passed your question to our support team.";
-		if (usage.escalated < ESCALATIONS_PER_USER_PER_DAY) {
+		if (await markEscalated(caller.sub!, conversationId, message)) {
 			await escalateToSlack(
 				`Support question from user ${caller.sub} (conversation ${conversationId}):\n${slackEscape(question)}`,
 			);
 		}
-		await pool.query("UPDATE support_conversations SET answer = $2 WHERE id = $1", [conversationId, message]);
 
 		const body = new ReadableStream<Uint8Array>({
 			start(controller) {
@@ -784,13 +823,15 @@ async function ask(c: Context<Env>, caller: JWTPayload, question: string): Promi
 					}
 				}
 			} catch (error) {
-				console.error("[answer-support-questions] stream failed:", error);
+				if (!abort.signal.aborted) console.error("[answer-support-questions] stream failed:", error);
 			} finally {
 				await pool
 					.query("UPDATE support_conversations SET answer = $2 WHERE id = $1", [conversationId, answer])
 					.catch((error) => console.error("[answer-support-questions] log failed:", error));
-				controller.enqueue(sse("done", { conversationId }));
-				controller.close();
+				if (!abort.signal.aborted) {
+					controller.enqueue(sse("done", { conversationId }));
+					controller.close();
+				}
 			}
 		},
 		cancel() {
@@ -825,7 +866,7 @@ app.get("/", (c) =>
 app.post(
 	"/index",
 	requireIndexToken,
-	limitBody(INDEX_BODY_ERROR),
+	limitBody,
 	jsonBody(indexBody, INDEX_BODY_ERROR),
 	async (c) => {
 		if (!gatewayEnabled()) return c.json({ error: GATEWAY_OFF_ERROR }, 503);
@@ -836,7 +877,7 @@ app.post(
 app.post(
 	"/ask",
 	requireCaller,
-	limitBody(ASK_BODY_ERROR),
+	limitBody,
 	jsonBody(askBody, ASK_BODY_ERROR),
 	async (c) => {
 		if (!gatewayEnabled()) return c.json({ error: GATEWAY_OFF_ERROR }, 503);

@@ -35,5 +35,5 @@
 			"required": false
 		}
 	],
-	"features": ["ai-gateway", "postgres", "auth", "object-storage"]
+	"features": ["ai-gateway", "lakebase-search", "postgres", "auth", "object-storage"]
 }

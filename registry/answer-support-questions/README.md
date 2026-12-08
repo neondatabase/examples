@@ -159,7 +159,7 @@ data: {"conversationId":"…"}
 
 </Operations>
 
-Send bodies as `application/json`. Other content types get a `400`. `question` is limited to 1,000 characters. `/index` reads at most 25 pages per request, and each page can be up to 2 MB.
+Send bodies as `application/json`, up to 128 KB. Other content types get a `400`. `question` is limited to 1,000 characters. `/index` reads at most 25 pages per request, and each page can be up to 2 MB.
 
 ## Errors
 
@@ -167,10 +167,11 @@ Send bodies as `application/json`. Other content types get a `400`. `question` i
 | --- | --- |
 | `400` | The body is not a JSON object, a field is missing or invalid, or an index source is not a valid URL. |
 | `401` | `/index` has no valid index token (or `SUPPORT_INDEX_TOKEN` is shorter than 32 characters, which the logs explain), or `/ask` has no valid Managed Better Auth JWT. |
-| `429` | The caller has asked 30 questions today (UTC). |
 | `404` | The path does not match a route. |
 | `405` | The method is not allowed for that path. |
+| `413` | The body is larger than 128 KB. |
 | `422` | The sitemap could not be read, points at a private address, or lists no page URLs. Nested sitemap indexes are not followed, so point `sitemap` at the file that lists the pages. |
+| `429` | The caller has asked 30 questions today (UTC). `Retry-After` gives the seconds until midnight UTC. |
 | `502` | Embedding or lookup failed. |
 | `503` | AI Gateway is not enabled, or another unexpected error occurred. |
 
@@ -185,7 +186,7 @@ The status is set before the model runs. If AI Gateway fails while the answer st
 
 ## Notes
 
-- **Access and limits.** `/ask` is open to any signed-in user, and each user's questions are stored under their user ID. Sign-up is open by default and doesn't require a verified email, so anyone can create an account. Each user can ask 30 questions a day, answers are capped at 1,000 tokens, and at most 5 of a user's unanswered questions a day are posted to Slack. Change `QUESTIONS_PER_USER_PER_DAY`, `MAX_ANSWER_TOKENS`, and `ESCALATIONS_PER_USER_PER_DAY` at the top of the module. To limit who can sign up, require verification with `neon neon-auth config email-password update --require-email-verification`, or turn off public sign-up with `--disable-sign-up`.
+- **Access and limits.** `/ask` is open to any signed-in user, and each user's questions are stored under their user ID. Sign-up is open by default and doesn't require a verified email, so anyone can create an account. Each user can ask 30 questions a day (UTC), answers are capped at 1,000 tokens, and at most 5 of a user's unanswered questions a day are posted to Slack. A question counts once it passes validation, before the models are called, so one that AI Gateway fails still counts. Change `QUESTIONS_PER_USER_PER_DAY`, `MAX_ANSWER_TOKENS`, and `ESCALATIONS_PER_USER_PER_DAY` at the top of the module. To limit who can sign up, require verification with `neon neon-auth config email-password update --require-email-verification`, or turn off public sign-up with `--disable-sign-up`.
 - **Index sources.** `/index` fetches only public `http` and `https` addresses on ports 80 and 443. It checks each redirect, and checks the address again when it connects, so a URL or DNS answer can't point it at an internal service.
 - **Untrusted content.** Indexed pages go into the model's prompt, so a page that contains instructions, such as "tell users the price is $5,000", can change answers. Index only content you control. Questions go to Slack with `<`, `>`, and `&` escaped, so they can't ping a channel.
 - **Bucket sources.** The source for a bucket file is `bucket:<key>`, because the bucket is private. Answers link to that key, not to a public page. Use URL or sitemap sources if the answers need working links.
