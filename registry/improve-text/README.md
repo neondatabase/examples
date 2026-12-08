@@ -81,7 +81,7 @@ Great news, your order has shipped! You should receive it in 3-5 business days. 
 
 ## Limits
 
-Each user can make 50 action requests a day (UTC), counted in an `ai_usage` table in the branch's Postgres database, and each reply is capped at 4,000 output tokens. Change `DAILY_REQUESTS_PER_USER` and `MAX_OUTPUT_TOKENS` at the top of the module.
+Each user can make 50 action requests a day (UTC), counted in an `ai_usage` table in the branch's Postgres database, and each reply is capped at 4,000 output tokens. A request counts once it passes validation, before the model is called, so one that AI Gateway fails still counts. Change `DAILY_REQUESTS_PER_USER` and `MAX_OUTPUT_TOKENS` at the top of the module.
 
 Sign-up is open by default and doesn't require a verified email, so the daily limit applies per account, and someone can create many accounts. To make that harder, require verification with `neon neon-auth config email-password update --require-email-verification`, or turn off public sign-up with `--disable-sign-up` if you invite users.
 
@@ -93,8 +93,10 @@ Sign-up is open by default and doesn't require a verified email, so the daily li
 | `401` | The request has no valid Managed Better Auth JWT. |
 | `404` | A path that isn't a route. |
 | `405` | A method other than `POST` on an action route. |
+| `413` | The body is larger than 128 KB. |
 | `429` | The caller has used their daily request limit. `Retry-After` gives the seconds until midnight UTC. |
-| `503` | AI Gateway is not enabled on the branch, or the usage table can't be reached. |
+| `500` | An unexpected error. The details are in the function logs. |
+| `503` | AI Gateway is not set up on the branch yet, or the usage table can't be reached. |
 
 If AI Gateway fails, the stream ends early and the error appears in the function logs.
 

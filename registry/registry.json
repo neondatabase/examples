@@ -22,14 +22,6 @@
 			"website": "https://www.context.dev/"
 		},
 		{
-			"id": "improve-text",
-			"provider": "Neon",
-			"title": "Rewrite, proofread, and translate text with AI",
-			"description": "Rewrite, proofread, shorten, simplify, translate, and summarize text through AI Gateway, streamed back to the caller. Each route requires a Managed Better Auth JWT.",
-			"path": "improve-text/template.json",
-			"categories": ["first-party"]
-		},
-		{
 			"id": "image-analysis",
 			"provider": "Neon",
 			"title": "Image analysis with AI Gateway",
@@ -348,6 +340,14 @@
 			"title": "Software factory",
 			"description": "Coding agents in Freestyle VMs fix Sentry errors, implement GitHub issues, and review pull requests, run by a cron trigger on one Neon Function with an MCP server.",
 			"path": "software-factory/template.json",
+			"categories": ["first-party"]
+		},
+		{
+			"id": "improve-text",
+			"provider": "Neon",
+			"title": "Rewrite, proofread, and translate text with AI",
+			"description": "Rewrite, proofread, shorten, simplify, translate, and summarize text through AI Gateway, streamed back to the caller. Each route requires a Managed Better Auth JWT, and each user gets a daily request limit.",
+			"path": "improve-text/template.json",
 			"categories": ["first-party"]
 		}
 	]

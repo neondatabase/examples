@@ -9,15 +9,11 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { Pool } from "pg";
 import { z } from "zod";
 
-// Change the model here. Any chat model in the AI Gateway catalog works.
 const MODEL = "gpt-5-mini";
 
-// Spending limits. Anyone who can sign up can call these routes, so each user gets a daily
-// request budget, and each reply has a token cap.
 const DAILY_REQUESTS_PER_USER = 50;
 const MAX_OUTPUT_TOKENS = 4_000;
 
-// Edit the prompts here. Each route sends its system prompt and the caller's text.
 const TONES = ["neutral", "formal", "friendly", "confident", "casual"] as const;
 
 const PROMPTS = {
@@ -37,7 +33,6 @@ const PROMPTS = {
 type Action = keyof typeof PROMPTS;
 
 const text = z.string({ error: "text must be a string" }).trim().min(1, "text must not be empty").max(20_000, "text must be at most 20000 characters");
-// Letters, spaces, hyphens, apostrophes, and parentheses, as in "Brazilian Portuguese" or "Chinese (Traditional)".
 const language = z
 	.string({ error: "language must be 1-40 characters" })
 	.trim()
@@ -55,7 +50,6 @@ const BODIES: Record<Action, z.ZodType<{ text: string; tone?: string; language?:
 };
 
 const pool = new Pool({
-	// pg warns about sslmode=require on every connection; verify-full is what it does anyway.
 	connectionString: process.env.DATABASE_URL?.replace("sslmode=require", "sslmode=verify-full"),
 	max: 5,
 });
@@ -64,7 +58,6 @@ attachDatabasePool(pool);
 let usageTable: Promise<unknown> | undefined;
 let jwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 
-// Verifies the Managed Better Auth JWT and returns the user id, or null.
 async function verifyUser(authorization: string | undefined): Promise<string | null> {
 	const base = process.env.NEON_AUTH_BASE_URL;
 	const jwksUrl = process.env.NEON_AUTH_JWKS_URL;
@@ -80,24 +73,24 @@ async function verifyUser(authorization: string | undefined): Promise<string | n
 	}
 }
 
-// Counts one request against the caller's daily budget. Returns false once it's used up.
 async function useDailyBudget(userId: string): Promise<boolean> {
 	usageTable ??= pool
 		.query(
 			`CREATE TABLE IF NOT EXISTS ai_usage (
 				user_id text NOT NULL,
-				day date NOT NULL DEFAULT current_date,
+				day date NOT NULL,
 				requests integer NOT NULL,
 				PRIMARY KEY (user_id, day)
 			)`,
 		)
 		.catch((error) => {
+			if (error?.code === "23505") return;
 			usageTable = undefined;
 			throw error;
 		});
 	await usageTable;
 	const { rows } = await pool.query<{ requests: number }>(
-		`INSERT INTO ai_usage (user_id, day, requests) VALUES ($1, current_date, 1)
+		`INSERT INTO ai_usage (user_id, day, requests) VALUES ($1, (now() AT TIME ZONE 'UTC')::date, 1)
 		 ON CONFLICT (user_id, day) DO UPDATE SET requests = ai_usage.requests + 1
 		 RETURNING requests`,
 		[userId],
@@ -111,7 +104,6 @@ function secondsUntilUtcMidnight(): number {
 }
 
 const app = new Hono<{ Variables: { userId: string } }>({
-	// Collapse "//" so a base URL copied with its trailing slash still matches.
 	getPath: (request) => new URL(request.url).pathname.replace(/\/{2,}/g, "/"),
 });
 
@@ -127,25 +119,23 @@ app.get("/", (c) =>
 for (const action of Object.keys(PROMPTS) as Action[]) {
 	app.post(
 		`/${action}`,
-		// Every action spends AI Gateway credits, so every action needs a signed-in caller.
 		async (c, next) => {
 			const userId = await verifyUser(c.req.header("authorization"));
 			if (!userId) return c.json({ error: "Unauthorized" }, 401, { "www-authenticate": "Bearer" });
 			c.set("userId", userId);
 			await next();
 		},
-		bodyLimit({ maxSize: 128 * 1024, onError: (c) => c.json({ error: "Send a JSON object body with text" }, 400) }),
+		bodyLimit({ maxSize: 128 * 1024, onError: (c) => c.json({ error: "Body must be at most 128 KB" }, 413) }),
 		zValidator("json", BODIES[action], (result, c) => {
 			if (!result.success) {
 				const issue = result.error.issues[0];
-				// A problem with the body as a whole (not an object) gets the general message.
 				const message = issue && issue.path.length > 0 ? issue.message : "Send a JSON object body with text";
 				return c.json({ error: message }, 400);
 			}
 		}),
 		async (c) => {
 			if (!process.env.NEON_AI_GATEWAY_BASE_URL || !process.env.NEON_AI_GATEWAY_TOKEN) {
-				return c.json({ error: "AI Gateway is not enabled. Run `neon config add ai-gateway`, then `neon deploy --env .env.local`." }, 503);
+				return c.json({ error: "AI Gateway is not set up on this branch yet. Run `neon deploy`, then restart `neon dev`." }, 503);
 			}
 			try {
 				if (!(await useDailyBudget(c.get("userId")))) {
@@ -171,7 +161,6 @@ for (const action of Object.keys(PROMPTS) as Action[]) {
 	);
 }
 
-// Malformed JSON and other request errors get the same JSON error shape as everything else.
 app.onError((error, c) => {
 	if (error instanceof HTTPException && error.status === 400) return c.json({ error: "Send a JSON object body with text" }, 400);
 	console.error("[improve-text] request failed:", error);
