@@ -341,6 +341,16 @@
 			"description": "A starting point for your own software factory on one Neon Function. Its example signals have coding agents in Freestyle VMs fix Sentry errors, implement GitHub issues, and review pull requests.",
 			"path": "software-factory/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "nodecode",
+			"provider": "Nodecode",
+			"title": "Run zero-data-retention AI with Nodecode",
+			"description": "Call Nodecode's memory-only zero-data-retention API (Cyber v1 chat, Decide v1 classification, Image v1 generation, and live model pricing) from a Neon Function.",
+			"path": "nodecode/template.json",
+			"categories": ["community"],
+			"logo": "https://nodecode.ai/icon.svg",
+			"website": "https://nodecode.ai/"
 		}
 	]
 }
