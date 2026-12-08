@@ -22,16 +22,12 @@ import TurndownService from "turndown";
 import { Agent, fetch as pinnedFetch, type Response as FetchResponse } from "undici";
 import { z } from "zod";
 
-// Models and retrieval settings. Change them here.
 const CHAT_MODEL = "gpt-5-mini";
 const EMBEDDING_MODEL = "qwen3-embedding-0-6b";
 const EMBEDDING_DIMENSIONS = 1024;
-// Qwen3 Embedding expects a task instruction on queries and none on documents.
 const QUERY_INSTRUCTION =
 	"Instruct: Given a support question, retrieve documentation passages that answer it\nQuery: ";
 
-// Scores are cosine similarity. Below this, no excerpt is close enough to answer
-// from, and the question is escalated. Calibrate it on your own docs.
 const MIN_SCORE = 0.5;
 const CONTEXT_CHUNKS = 4;
 const CHUNK_CHARS = 1_000;
@@ -47,13 +43,10 @@ const MAX_QUESTION_CHARS = 1_000;
 const MAX_BODY_BYTES = 128 * 1024;
 const MIN_TOKEN_LENGTH = 32;
 
-// Spending limits. Anyone who can sign up can ask, so each user gets a daily budget,
-// each answer has a token cap, and Slack escalations per user are capped.
 const QUESTIONS_PER_USER_PER_DAY = 30;
 const ESCALATIONS_PER_USER_PER_DAY = 5;
 const MAX_ANSWER_TOKENS = 1_000;
 
-// Fetching rules for /index: public addresses only, standard ports, redirects checked per hop.
 const MAX_REDIRECTS = 5;
 const ALLOWED_PORTS = new Set(["", "80", "443"]);
 const BLOCKED = new BlockList();
@@ -73,22 +66,21 @@ for (const [address, prefix] of [
 	BLOCKED.addSubnet(address, prefix, "ipv4");
 }
 for (const [address, prefix] of [
-	["::", 96], // unspecified, loopback, and IPv4-compatible (::a.b.c.d)
-	["64:ff9b::", 96], // NAT64, which can reach IPv4 addresses
-	["64:ff9b:1::", 48], // local-use NAT64
-	["100::", 64], // discard
-	["2001::", 32], // Teredo
-	["2001:db8::", 32], // documentation
-	["2002::", 16], // 6to4, which can carry any IPv4 address
-	["fc00::", 7], // unique local
-	["fe80::", 10], // link-local
-	["ff00::", 8], // multicast
+	["::", 96],
+	["64:ff9b::", 96],
+	["64:ff9b:1::", 48],
+	["100::", 64],
+	["2001::", 32],
+	["2001:db8::", 32],
+	["2002::", 16],
+	["fc00::", 7],
+	["fe80::", 10],
+	["ff00::", 8],
 ] as const) {
 	BLOCKED.addSubnet(address, prefix, "ipv6");
 }
 
 function isBlockedAddress(address: string, family: number): boolean {
-	// IPv4-mapped IPv6 addresses (::ffff:10.0.0.1) are checked as the IPv4 address they carry.
 	const mapped = address.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
 	if (mapped) return BLOCKED.check(mapped[1]!, "ipv4");
 	if (/^::ffff:/i.test(address)) return true;
@@ -97,8 +89,6 @@ function isBlockedAddress(address: string, family: number): boolean {
 
 class BlockedAddressError extends Error {}
 
-// Checks the address again when the connection opens, so a DNS answer that changes after
-// the first check (DNS rebinding) still can't reach a private address.
 const publicOnly = new Agent({
 	connect: {
 		lookup(hostname, options, callback) {
@@ -119,7 +109,6 @@ const publicOnly = new Agent({
 	},
 });
 
-// Returns a reason the URL can't be fetched, or null when it's an http(s) URL on a public address.
 async function publicUrlProblem(url: URL): Promise<string | null> {
 	if (url.protocol !== "http:" && url.protocol !== "https:") return "is not an http or https URL";
 	if (url.username || url.password) return "contains credentials";
@@ -145,7 +134,6 @@ async function publicUrlProblem(url: URL): Promise<string | null> {
 
 class FetchRefused extends Error {}
 
-// Fetches a public URL, following redirects by hand so every hop passes publicUrlProblem.
 async function fetchPublic(start: string, headers: Record<string, string> = {}): Promise<FetchResponse> {
 	let current = new URL(start);
 	const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
@@ -173,7 +161,6 @@ async function fetchPublic(start: string, headers: Record<string, string> = {}):
 	throw new FetchRefused("redirected too many times");
 }
 
-// Slack reads <, >, and & as formatting (<!channel> pings everyone), so escape them.
 function slackEscape(value: string): string {
 	return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
@@ -190,7 +177,6 @@ const GATEWAY_OFF_ERROR =
 	"AI Gateway is not enabled. Run `neon config add ai-gateway`, then `neon deploy --env .env.local`.";
 
 const pool = new Pool({
-	// pg warns about sslmode=require on every connection; verify-full is what it does anyway.
 	connectionString: process.env.DATABASE_URL?.replace("sslmode=require", "sslmode=verify-full"),
 	max: 5,
 });
@@ -256,7 +242,6 @@ function getS3(): S3Client {
 	return s3;
 }
 
-// Verifies the Managed Better Auth JWT. Returns null when the caller is not signed in.
 async function verifyCaller(authorization: string | undefined): Promise<JWTPayload | null> {
 	const header = authorization ?? "";
 	if (!header.toLowerCase().startsWith("bearer ")) return null;
@@ -281,7 +266,6 @@ async function verifyCaller(authorization: string | undefined): Promise<JWTPaylo
 
 type Env = { Variables: { caller: JWTPayload } };
 
-// Requires a signed-in caller and stores the token's payload for the handler.
 const requireCaller = createMiddleware<Env>(async (c, next) => {
 	const caller = await verifyCaller(c.req.header("authorization"));
 	if (!caller) return c.json({ error: "Unauthorized" }, 401, { "www-authenticate": "Bearer" });
@@ -289,11 +273,9 @@ const requireCaller = createMiddleware<Env>(async (c, next) => {
 	await next();
 });
 
-// Checks the shared index token in constant time.
 const requireIndexToken = createMiddleware(async (c, next) => {
 	const expected = process.env.SUPPORT_INDEX_TOKEN ?? "";
 	if (expected.length < MIN_TOKEN_LENGTH) {
-		// Say why in the logs, not to an unauthenticated caller.
 		console.error(
 			`[answer-support-questions] Set SUPPORT_INDEX_TOKEN to a random value of at least ${MIN_TOKEN_LENGTH} characters, then redeploy`,
 		);
@@ -312,8 +294,6 @@ const requireIndexToken = createMiddleware(async (c, next) => {
 	await next();
 });
 
-// Split on blank lines, pack paragraphs up to CHUNK_CHARS, and break long
-// paragraphs at a word boundary so no chunk exceeds the limit.
 function chunkText(text: string): string[] {
 	const paragraphs = text
 		.split(/\n\s*\n/)
@@ -355,7 +335,6 @@ function chunkText(text: string): string[] {
 	return chunks;
 }
 
-// Embeds text through AI Gateway. Queries get the instruction prefix; documents don't.
 async function embed(values: string[], kind: "document" | "query"): Promise<number[][]> {
 	const { embeddings } = await embedMany({
 		model: neon.embeddingModel(EMBEDDING_MODEL),
@@ -370,7 +349,6 @@ async function embed(values: string[], kind: "document" | "query"): Promise<numb
 	return embeddings;
 }
 
-// Reads a page's text. HTML is reduced to its article, and Markdown or plain text is used as written.
 async function readSource(
 	url: string,
 ): Promise<{ title: string; text: string } | { skip: string }> {
@@ -442,7 +420,6 @@ function extractHtml(
 			new URL(element.getAttribute("href")!, base).href,
 		);
 	});
-	// Inline placeholder images carry no text, so drop them.
 	fragment
 		.querySelectorAll('img[src^="data:"]')
 		.forEach((element) => element.remove());
@@ -459,7 +436,6 @@ function extractHtml(
 	};
 }
 
-// Lists the page URLs in a sitemap. Nested sitemap indexes are not followed.
 async function sitemapUrls(sitemap: string, limit: number): Promise<string[]> {
 	let response: FetchResponse;
 	try {
@@ -504,7 +480,6 @@ async function bucketKeys(prefix: string, limit: number): Promise<string[]> {
 		.slice(0, limit);
 }
 
-// Returns null when the object is larger than a page may be.
 async function bucketText(key: string): Promise<string | null> {
 	const object = await getS3().send(
 		new GetObjectCommand({ Bucket: DOCS_BUCKET, Key: key }),
@@ -516,7 +491,6 @@ async function bucketText(key: string): Promise<string | null> {
 	return (await object.Body?.transformToString()) ?? "";
 }
 
-// Replaces every chunk stored for one source, so re-indexing a page never leaves stale text.
 async function storeSource(
 	source: string,
 	title: string,
@@ -575,8 +549,6 @@ const askBody = z.object({
 		.max(MAX_QUESTION_CHARS, `question must be at most ${MAX_QUESTION_CHARS} characters`),
 });
 
-// Validates a JSON body. A problem with the body as a whole (not an object) gets the
-// general message; a problem with one field gets that field's message.
 function jsonBody<T extends z.ZodType>(schema: T, generalMessage: string) {
 	return zValidator("json", schema, (result, c) => {
 		if (!result.success) {
@@ -586,7 +558,6 @@ function jsonBody<T extends z.ZodType>(schema: T, generalMessage: string) {
 	});
 }
 
-// Rejects bodies over MAX_BODY_BYTES, including chunked ones, before they're parsed.
 function limitBody(generalMessage: string) {
 	return bodyLimit({
 		maxSize: MAX_BODY_BYTES,
@@ -680,7 +651,6 @@ function sse(event: string, data: unknown): Uint8Array {
 	return encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
-// Posts an unanswered question to the support Slack channel. Failures are logged, not fatal.
 async function escalateToSlack(text: string): Promise<void> {
 	const webhook = process.env.SUPPORT_ESCALATION_SLACK_WEBHOOK_URL;
 	if (!webhook) return;
@@ -738,7 +708,6 @@ async function ask(c: Context<Env>, caller: JWTPayload, question: string): Promi
 	const relevant = matches.filter((match) => match.score >= MIN_SCORE);
 	const bestScore = matches[0]?.score ?? 0;
 
-	// Several chunks can come from one page. Cite each page once, numbered by its best chunk.
 	const sourceNumbers = new Map<string, number>();
 	const sources: { n: number; title: string; url: string; score: number }[] = [];
 	for (const match of relevant) {
@@ -769,7 +738,6 @@ async function ask(c: Context<Env>, caller: JWTPayload, question: string): Promi
 	if (relevant.length === 0) {
 		const message =
 			"The documentation doesn't cover this, so we've passed your question to our support team.";
-		// Cap Slack posts per user, so one account can't flood the support channel.
 		if (usage.escalated < ESCALATIONS_PER_USER_PER_DAY) {
 			await escalateToSlack(
 				`Support question from user ${caller.sub} (conversation ${conversationId}):\n${slackEscape(question)}`,
@@ -794,8 +762,6 @@ async function ask(c: Context<Env>, caller: JWTPayload, question: string): Promi
 		)
 		.join("\n\n");
 
-	// AI SDK streams report gateway errors inside the stream, so the status is already 200
-	// when a failure happens. The error is logged, and the stream ends with done.
 	const abort = new AbortController();
 	const result = streamText({
 		model: neon(CHAT_MODEL),
@@ -841,7 +807,6 @@ const ROUTES = [
 ];
 
 const app = new Hono<Env>({
-	// Collapse "//" so a base URL copied with its trailing slash still matches, and ignore a trailing slash.
 	getPath: (request) => {
 		const path = new URL(request.url).pathname.replace(/\/{2,}/g, "/");
 		return path.length > 1 ? path.replace(/\/+$/, "") : path;
@@ -882,7 +847,6 @@ app.post(
 app.all("/index", (c) => c.body(null, 405, { Allow: "POST" }));
 app.all("/ask", (c) => c.body(null, 405, { Allow: "POST" }));
 
-// Malformed JSON gets the route's body message. Other errors get the generic 503.
 app.onError((error, c) => {
 	if (error instanceof HTTPException && error.status === 400) {
 		return c.json({ error: c.req.path === "/index" ? INDEX_BODY_ERROR : ASK_BODY_ERROR }, 400);
