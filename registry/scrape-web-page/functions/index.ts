@@ -26,6 +26,8 @@ const ALLOWED_PORTS = new Set(["", "80", "443"]);
 const DAILY_SCRAPES_PER_USER = 100;
 const MAX_SAVED_PAGES_PER_USER = 500;
 
+// Addresses a public fetch must never reach: loopback, private networks, link-local
+// (including cloud metadata at 169.254.169.254), and other reserved ranges.
 const BLOCKED = new BlockList();
 for (const [address, prefix] of [
 	["0.0.0.0", 8],
@@ -43,16 +45,16 @@ for (const [address, prefix] of [
 	BLOCKED.addSubnet(address, prefix, "ipv4");
 }
 for (const [address, prefix] of [
-	["::", 96],
-	["64:ff9b::", 96],
-	["64:ff9b:1::", 48],
-	["100::", 64],
-	["2001::", 32],
-	["2001:db8::", 32],
-	["2002::", 16],
-	["fc00::", 7],
-	["fe80::", 10],
-	["ff00::", 8],
+	["::", 96], // unspecified, loopback, and IPv4-compatible (::a.b.c.d)
+	["64:ff9b::", 96], // NAT64, which can reach IPv4 addresses
+	["64:ff9b:1::", 48], // local-use NAT64
+	["100::", 64], // discard
+	["2001::", 32], // Teredo
+	["2001:db8::", 32], // documentation
+	["2002::", 16], // 6to4, which can carry any IPv4 address
+	["fc00::", 7], // unique local
+	["fe80::", 10], // link-local
+	["ff00::", 8], // multicast
 ] as const) {
 	BLOCKED.addSubnet(address, prefix, "ipv6");
 }
