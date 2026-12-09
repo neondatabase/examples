@@ -358,6 +358,14 @@
 			"description": "Index your help center or Markdown files into pgvector, then answer customer questions with cited sources through AI Gateway. Unanswered questions go to your team in Slack.",
 			"path": "answer-support-questions/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "scrape-web-page",
+			"provider": "Neon",
+			"title": "Get the main content of a web page as Markdown",
+			"description": "Fetch a URL, extract the readable article with its title and main image as Markdown, and optionally save it to Postgres. Requires a Managed Better Auth JWT.",
+			"path": "scrape-web-page/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
