@@ -21,7 +21,7 @@ Deploy once so Neon injects `DATABASE_URL`, `NEON_AUTH_BASE_URL`, and `NEON_AUTH
 neon deploy
 ```
 
-The function creates the `scraped_pages` table the first time it saves or lists a page.
+The function creates its `scraped_pages` and `scrape_usage` tables on the first request that needs them.
 
 ## Run locally
 
@@ -86,7 +86,7 @@ curl -s "$URL/pages" -H "authorization: Bearer $TOKEN"
 
 </Operations>
 
-Send the body as `application/json`. Other content types get a `400`.
+Send the body as `application/json`, up to 128 KB. Other content types get a `400`.
 
 The response's `url` is the URL you sent, and `finalUrl` is where the page was after any redirects.
 
@@ -94,7 +94,7 @@ The response's `url` is the URL you sent, and `finalUrl` is where the page was a
 
 The function fetches the page with a 10-second limit and follows up to five redirects. It checks the address of every hop twice: once before the request, and again when the connection opens, against the exact addresses DNS returned for that connection. So a URL, a redirect, or a DNS answer that changes in between can't reach loopback, private network, link-local, or cloud metadata addresses, including IPv6 forms such as NAT64 and 6to4 that carry an IPv4 address. Only `http` and `https` URLs without credentials, on ports 80 and 443, are accepted.
 
-It reads up to 2 MB of HTML and then extracts the article with [Mozilla Readability](https://github.com/mozilla/readability), the library behind Firefox Reader View. The article's links and images are made absolute, links other than `http`, `https`, and `mailto` are removed, and the result is converted to Markdown with [Turndown](https://github.com/mixmark-io/turndown). The main image is the page's `og:image`, resolved against the final URL.
+It reads up to 2 MB of HTML, decoded with the charset from the page's `content-type` (UTF-8 when there is none), and then extracts the article with [Mozilla Readability](https://github.com/mozilla/readability), the library behind Firefox Reader View. The article's links and images are made absolute, links other than `http`, `https`, and `mailto` are removed, and the result is converted to Markdown with [Turndown](https://github.com/mixmark-io/turndown). The main image is the page's `og:image`, resolved against the final URL, and `null` unless it's an `http` or `https` URL.
 
 Readability falls back to the whole page when it can't find an article. The function treats a result with fewer than 200 characters of text as no article, and returns `422` for it. Pages that are mostly short, such as landing pages, can hit this limit.
 
@@ -107,15 +107,16 @@ Readability falls back to the whole page when it can't find an article. The func
 | `404` | The path does not match a route. |
 | `405` | The method is not allowed for that path. |
 | `409` | The caller already has 500 saved pages, and `save` is `true`. |
+| `413` | The body is larger than 128 KB. |
 | `422` | The URL is not an HTML page, or the page has no readable article. |
-| `429` | The caller has made 100 scrapes today (UTC). |
-| `502` | The page returned an error status, took longer than 10 seconds, was larger than 2 MB, redirected too many times, or could not be reached. |
-| `503` | The database query failed. |
+| `429` | The caller has made 100 scrapes today (UTC). `Retry-After` gives the seconds until midnight UTC. |
+| `502` | The page returned an error status, took longer than 10 seconds, was larger than 2 MB, redirected too many times or to an invalid URL, or could not be reached. |
+| `503` | The database query failed, or another unexpected error occurred. The details are in the function logs. |
 
 ## Notes
 
 - **JavaScript-rendered pages.** The function reads the HTML the server sends. A page that builds its content in the browser can come back empty or as a `422`.
-- **Limits.** Each user can scrape 100 pages a day and save 500, counted in Postgres. Change `DAILY_SCRAPES_PER_USER` and `MAX_SAVED_PAGES_PER_USER` at the top of the module.
+- **Limits.** Each user can scrape 100 pages a day (UTC) and save 500, counted in Postgres. A scrape counts once the body is valid, before the page is fetched, so one that fails still counts. Change `DAILY_SCRAPES_PER_USER` and `MAX_SAVED_PAGES_PER_USER` at the top of the module.
 - **Who can call it.** Sign-up is open by default and doesn't require a verified email, so anyone can create an account and call `/scrape`. To limit that, require verification with `neon neon-auth config email-password update --require-email-verification`, or turn off public sign-up with `--disable-sign-up` if you invite users.
 - **Respect the site.** Each request fetches one page. Check the site's terms and `robots.txt` before you call the route in a loop.
 - **Untrusted content.** The Markdown is the page's own text. If you pass it to an AI model, treat it as untrusted input, because a page can contain instructions aimed at the model.

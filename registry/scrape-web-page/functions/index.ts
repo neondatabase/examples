@@ -10,7 +10,7 @@ import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 import { parseHTML } from "linkedom";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import TurndownService from "turndown";
 import { Agent, fetch as pinnedFetch, type Response as FetchResponse } from "undici";
 import { z } from "zod";
@@ -22,14 +22,10 @@ const MAX_REDIRECTS = 5;
 const MIN_ARTICLE_CHARS = 200;
 const FETCH_TIMEOUT_MS = 10_000;
 const USER_AGENT = "Mozilla/5.0 (compatible; NeonFunctionScrape/1.0)";
-// Only the standard web ports. Other ports often belong to internal services.
 const ALLOWED_PORTS = new Set(["", "80", "443"]);
-// Per-user limits. Anyone who can sign up can call /scrape.
 const DAILY_SCRAPES_PER_USER = 100;
 const MAX_SAVED_PAGES_PER_USER = 500;
 
-// Addresses a public fetch must never reach: loopback, private networks, link-local
-// (including cloud metadata at 169.254.169.254), and other reserved ranges.
 const BLOCKED = new BlockList();
 for (const [address, prefix] of [
 	["0.0.0.0", 8],
@@ -47,22 +43,21 @@ for (const [address, prefix] of [
 	BLOCKED.addSubnet(address, prefix, "ipv4");
 }
 for (const [address, prefix] of [
-	["::", 96], // unspecified, loopback, and IPv4-compatible (::a.b.c.d)
-	["64:ff9b::", 96], // NAT64, which can reach IPv4 addresses
-	["64:ff9b:1::", 48], // local-use NAT64
-	["100::", 64], // discard
-	["2001::", 32], // Teredo
-	["2001:db8::", 32], // documentation
-	["2002::", 16], // 6to4, which can carry any IPv4 address
-	["fc00::", 7], // unique local
-	["fe80::", 10], // link-local
-	["ff00::", 8], // multicast
+	["::", 96],
+	["64:ff9b::", 96],
+	["64:ff9b:1::", 48],
+	["100::", 64],
+	["2001::", 32],
+	["2001:db8::", 32],
+	["2002::", 16],
+	["fc00::", 7],
+	["fe80::", 10],
+	["ff00::", 8],
 ] as const) {
 	BLOCKED.addSubnet(address, prefix, "ipv6");
 }
 
 function isBlockedAddress(address: string, family: number): boolean {
-	// IPv4-mapped IPv6 addresses (::ffff:10.0.0.1) are checked as the IPv4 address they carry.
 	const mapped = address.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
 	if (mapped) return BLOCKED.check(mapped[1]!, "ipv4");
 	if (/^::ffff:/i.test(address)) return true;
@@ -71,8 +66,6 @@ function isBlockedAddress(address: string, family: number): boolean {
 
 class BlockedAddressError extends Error {}
 
-// Checks the address again when the connection opens, so a DNS answer that changes after
-// assertPublicUrl (DNS rebinding) still can't reach a private address.
 const publicOnly = new Agent({
 	connect: {
 		lookup(hostname, options, callback) {
@@ -94,7 +87,6 @@ const publicOnly = new Agent({
 });
 
 const pool = new Pool({
-	// pg warns about sslmode=require on every connection; verify-full is what it does anyway.
 	connectionString: process.env.DATABASE_URL?.replace("sslmode=require", "sslmode=verify-full"),
 	max: 5,
 });
@@ -103,9 +95,25 @@ attachDatabasePool(pool);
 let schema: Promise<void> | undefined;
 let jwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 
+async function withLock<T>(key: string, work: (db: PoolClient) => Promise<T>): Promise<T> {
+	const db = await pool.connect();
+	try {
+		await db.query("BEGIN");
+		await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [key]);
+		const result = await work(db);
+		await db.query("COMMIT");
+		return result;
+	} catch (error) {
+		await db.query("ROLLBACK").catch(() => undefined);
+		throw error;
+	} finally {
+		db.release();
+	}
+}
+
 function ensureSchema(): Promise<void> {
-	schema ??= (async () => {
-		await pool.query(
+	schema ??= withLock("scrape_schema", async (db) => {
+		await db.query(
 			`CREATE TABLE IF NOT EXISTS scraped_pages (
 				id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
 				user_id text NOT NULL,
@@ -117,29 +125,28 @@ function ensureSchema(): Promise<void> {
 				saved_at timestamptz NOT NULL DEFAULT now()
 			)`,
 		);
-		await pool.query(
+		await db.query(
 			"CREATE INDEX IF NOT EXISTS scraped_pages_user_idx ON scraped_pages (user_id, saved_at DESC)",
 		);
-		await pool.query(
+		await db.query(
 			`CREATE TABLE IF NOT EXISTS scrape_usage (
 				user_id text NOT NULL,
-				day date NOT NULL DEFAULT current_date,
+				day date NOT NULL,
 				requests integer NOT NULL,
 				PRIMARY KEY (user_id, day)
 			)`,
 		);
-	})().catch((error) => {
+	}).catch((error) => {
 		schema = undefined;
 		throw error;
 	});
 	return schema;
 }
 
-// Counts one scrape against the caller's daily limit. Returns false once it's used up.
 async function useDailyLimit(userId: string): Promise<boolean> {
 	await ensureSchema();
 	const { rows } = await pool.query<{ requests: number }>(
-		`INSERT INTO scrape_usage (user_id, day, requests) VALUES ($1, current_date, 1)
+		`INSERT INTO scrape_usage (user_id, day, requests) VALUES ($1, (now() AT TIME ZONE 'UTC')::date, 1)
 		 ON CONFLICT (user_id, day) DO UPDATE SET requests = scrape_usage.requests + 1
 		 RETURNING requests`,
 		[userId],
@@ -147,11 +154,33 @@ async function useDailyLimit(userId: string): Promise<boolean> {
 	return rows[0]!.requests <= DAILY_SCRAPES_PER_USER;
 }
 
+function secondsUntilUtcMidnight(): number {
+	const now = new Date();
+	return Math.ceil((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) - now.getTime()) / 1000);
+}
+
+type SavedPage = { url: string; finalUrl: string; title: string; image: string | null; markdown: string };
+
+function savePage(userId: string, page: SavedPage): Promise<string | null> {
+	return withLock(`scrape_user:${userId}`, async (db) => {
+		const { rows: counted } = await db.query<{ total: number }>(
+			"SELECT count(*)::int AS total FROM scraped_pages WHERE user_id = $1",
+			[userId],
+		);
+		if (counted[0]!.total >= MAX_SAVED_PAGES_PER_USER) return null;
+		const { rows } = await db.query<{ id: string }>(
+			`INSERT INTO scraped_pages (user_id, url, final_url, title, image, markdown)
+			 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+			[userId, page.url, page.finalUrl, page.title, page.image, page.markdown],
+		);
+		return rows[0]!.id;
+	});
+}
+
 const BODY_ERROR = "Send a JSON object body with url";
 
 type Env = { Variables: { userId: string } };
 
-// Verifies the Managed Better Auth JWT. Returns null when the caller is not signed in.
 async function verifyCaller(authorization: string | undefined): Promise<JWTPayload | null> {
 	const header = authorization ?? "";
 	if (!header.toLowerCase().startsWith("bearer ")) return null;
@@ -174,7 +203,6 @@ async function verifyCaller(authorization: string | undefined): Promise<JWTPaylo
 	}
 }
 
-// Fetching arbitrary URLs and writing rows both need a signed-in caller.
 const requireCaller = createMiddleware<Env>(async (c, next) => {
 	const caller = await verifyCaller(c.req.header("authorization"));
 	if (!caller?.sub) return c.json({ error: "Unauthorized" }, 401, { "www-authenticate": "Bearer" });
@@ -182,7 +210,6 @@ const requireCaller = createMiddleware<Env>(async (c, next) => {
 	await next();
 });
 
-// Rejects anything that is not an http(s) URL pointing at a public address.
 async function assertPublicUrl(url: URL): Promise<string | null> {
 	if (url.protocol !== "http:" && url.protocol !== "https:") {
 		return "url must use http or https";
@@ -222,10 +249,7 @@ class ScrapeError extends Error {
 	}
 }
 
-// Follows redirects by hand so every hop is checked against the public-address rule.
-async function fetchPage(
-	start: URL,
-): Promise<{ response: FetchResponse; finalUrl: URL }> {
+async function fetchPage(start: URL): Promise<{ response: FetchResponse; finalUrl: URL }> {
 	let current = start;
 	const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
 
@@ -239,8 +263,8 @@ async function fetchPage(
 				dispatcher: publicOnly,
 				redirect: "manual",
 				signal,
-			headers: {
-				"user-agent": USER_AGENT,
+				headers: {
+					"user-agent": USER_AGENT,
 					accept: "text/html,application/xhtml+xml",
 				},
 			});
@@ -248,15 +272,17 @@ async function fetchPage(
 			if ((error as { cause?: unknown }).cause instanceof BlockedAddressError) {
 				throw new ScrapeError("url must point at a public address", 400);
 			}
+			if (error instanceof TypeError) throw new ScrapeError("The page could not be reached", 502);
 			throw error;
 		}
 
 		if (response.status >= 300 && response.status < 400) {
 			const location = response.headers.get("location");
 			await response.body?.cancel();
-			if (!location)
-				throw new ScrapeError("The page redirected without a location", 502);
-			current = new URL(location, current);
+			if (!location) throw new ScrapeError("The page redirected without a location", 502);
+			const next = URL.parse(location, current);
+			if (!next) throw new ScrapeError("The page redirected to an invalid URL", 502);
+			current = next;
 			continue;
 		}
 
@@ -265,46 +291,54 @@ async function fetchPage(
 	throw new ScrapeError("The page redirected too many times", 502);
 }
 
-async function readHtml(response: FetchResponse): Promise<string> {
+function decode(bytes: Buffer, contentType: string): string {
+	const charset = contentType.match(/charset=["']?([\w.:-]+)/i)?.[1];
+	try {
+		return new TextDecoder(charset ?? "utf-8").decode(bytes);
+	} catch {
+		return new TextDecoder().decode(bytes);
+	}
+}
+
+async function readHtml(response: FetchResponse, contentType: string): Promise<string> {
 	if (!response.body) return "";
 
 	const reader = response.body.getReader();
 	const chunks: Uint8Array[] = [];
 	let total = 0;
 	for (;;) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		total += value.byteLength;
+		let chunk: ReadableStreamReadResult<Uint8Array>;
+		try {
+			chunk = await reader.read();
+		} catch (error) {
+			if (error instanceof TypeError) throw new ScrapeError("The page could not be reached", 502);
+			throw error;
+		}
+		if (chunk.done) break;
+		total += chunk.value.byteLength;
 		if (total > MAX_PAGE_BYTES) {
 			await reader.cancel();
 			throw new ScrapeError("The page is larger than 2 MB", 502);
 		}
-		chunks.push(value);
+		chunks.push(chunk.value);
 	}
-	return new TextDecoder().decode(Buffer.concat(chunks));
+	return decode(Buffer.concat(chunks), contentType);
 }
 
-// Makes links and images absolute so the Markdown still works away from the source page.
+function safeUrl(value: string, base: URL, protocols: readonly string[]): string | null {
+	const absolute = URL.parse(value, base);
+	return absolute && protocols.includes(absolute.protocol) ? absolute.href : null;
+}
+
 function absolutize(html: string, base: URL): string {
-	const { document } = parseHTML(
-		`<!doctype html><html><body>${html}</body></html>`,
-	);
-	// Keep only web and mail links, so javascript: and data: URLs never reach the Markdown.
-	const safe = (value: string, protocols: string[]): string | null => {
-		try {
-			const absolute = new URL(value, base);
-			return protocols.includes(absolute.protocol) ? absolute.href : null;
-		} catch {
-			return null;
-		}
-	};
+	const { document } = parseHTML(`<!doctype html><html><body>${html}</body></html>`);
 	document.querySelectorAll("a[href]").forEach((element) => {
-		const href = safe(element.getAttribute("href")!, ["http:", "https:", "mailto:"]);
+		const href = safeUrl(element.getAttribute("href")!, base, ["http:", "https:", "mailto:"]);
 		if (href) element.setAttribute("href", href);
 		else element.removeAttribute("href");
 	});
 	document.querySelectorAll("img[src]").forEach((element) => {
-		const src = safe(element.getAttribute("src")!, ["http:", "https:"]);
+		const src = safeUrl(element.getAttribute("src")!, base, ["http:", "https:"]);
 		if (src) element.setAttribute("src", src);
 		else element.remove();
 	});
@@ -339,18 +373,15 @@ async function extractArticle(url: URL): Promise<Extracted> {
 		throw new ScrapeError("The URL is not an HTML page", 422);
 	}
 
-	const html = await readHtml(response);
+	const html = await readHtml(response, contentType);
 	const { document } = parseHTML(html);
 
-	// Read the preview image before Readability removes parts of the document.
 	const ogImage = document
 		.querySelector('meta[property="og:image"], meta[name="og:image"]')
 		?.getAttribute("content");
-	const image = ogImage ? new URL(ogImage, finalUrl).href : null;
+	const image = ogImage ? safeUrl(ogImage, finalUrl, ["http:", "https:"]) : null;
 
 	const article = new Readability(document as unknown as Document).parse();
-	// Readability falls back to the whole page when it finds no article, which pulls in
-	// navigation and ads. Treat a very short result as no article.
 	if (!article?.content || (article.length ?? 0) < MIN_ARTICLE_CHARS) {
 		throw new ScrapeError("No readable article found on the page", 422);
 	}
@@ -365,21 +396,16 @@ async function extractArticle(url: URL): Promise<Extracted> {
 	};
 }
 
-function parsesAsUrl(value: string): boolean {
-	return URL.canParse(value);
-}
-
 const scrapeBody = z.object({
 	url: z
 		.string({ error: "url must be a non-empty string" })
 		.refine((value) => value.trim().length > 0, "url must be a non-empty string")
 		.refine((value) => value.length <= MAX_URL_CHARS, `url must be at most ${MAX_URL_CHARS} characters`)
-		.refine((value) => parsesAsUrl(value.trim()), "url is not a valid URL"),
+		.refine((value) => URL.canParse(value.trim()), "url is not a valid URL"),
 	save: z.boolean({ error: "save must be true or false" }).optional(),
 });
 
 const app = new Hono<Env>({
-	// Collapse "//" so a base URL copied with its trailing slash still matches, and ignore a trailing slash.
 	getPath: (request) => {
 		const path = new URL(request.url).pathname.replace(/\/{2,}/g, "/");
 		return path.length > 1 ? path.replace(/\/+$/, "") : path;
@@ -396,10 +422,12 @@ app.get("/", (c) =>
 app.post(
 	"/scrape",
 	requireCaller,
-	bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json({ error: BODY_ERROR }, 400) }),
+	bodyLimit({
+		maxSize: MAX_BODY_BYTES,
+		onError: (c) => c.json({ error: `Body must be at most ${MAX_BODY_BYTES / 1024} KB` }, 413),
+	}),
 	zValidator("json", scrapeBody, (result, c) => {
 		if (!result.success) {
-			// A problem with the body as a whole (not an object) gets the general message.
 			const issue = result.error.issues[0];
 			return c.json({ error: issue && issue.path.length > 0 ? issue.message : BODY_ERROR }, 400);
 		}
@@ -410,27 +438,18 @@ app.post(
 		const target = new URL(rawUrl.trim());
 
 		if (!(await useDailyLimit(userId))) {
-			return c.json({ error: `Daily limit of ${DAILY_SCRAPES_PER_USER} scrapes reached. Try again tomorrow.` }, 429);
+			return c.json({ error: `Daily limit of ${DAILY_SCRAPES_PER_USER} scrapes reached. Try again tomorrow.` }, 429, {
+				"retry-after": String(secondsUntilUtcMidnight()),
+			});
 		}
 
 		const page = await extractArticle(target);
 
 		let savedId: string | undefined;
 		if (save === true) {
-			await ensureSchema();
-			const { rows: counted } = await pool.query<{ total: number }>(
-				`SELECT count(*)::int AS total FROM scraped_pages WHERE user_id = $1`,
-				[userId],
-			);
-			if ((counted[0]?.total ?? 0) >= MAX_SAVED_PAGES_PER_USER) {
-				return c.json({ error: `Saved page limit of ${MAX_SAVED_PAGES_PER_USER} reached.` }, 409);
-			}
-			const { rows } = await pool.query<{ id: string }>(
-				`INSERT INTO scraped_pages (user_id, url, final_url, title, image, markdown)
-				 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-				[userId, target.href, page.finalUrl, page.title, page.image, page.markdown],
-			);
-			savedId = rows[0]?.id;
+			const id = await savePage(userId, { url: target.href, ...page });
+			if (!id) return c.json({ error: `Saved page limit of ${MAX_SAVED_PAGES_PER_USER} reached.` }, 409);
+			savedId = id;
 		}
 
 		return c.json({
@@ -455,8 +474,6 @@ app.get("/pages", requireCaller, async (c) => {
 app.all("/scrape", (c) => c.body(null, 405, { Allow: "POST" }));
 app.all("/pages", (c) => c.body(null, 405, { Allow: "GET" }));
 
-// Maps each failure to its status. Malformed JSON gets the body message, and
-// unexpected errors get the generic 503.
 app.onError((error, c) => {
 	if (error instanceof HTTPException && error.status === 400) return c.json({ error: BODY_ERROR }, 400);
 	if (error instanceof ScrapeError) {
@@ -464,10 +481,6 @@ app.onError((error, c) => {
 	}
 	if (error instanceof DOMException && error.name === "TimeoutError") {
 		return c.json({ error: "The page took longer than 10 seconds to load" }, 502);
-	}
-	if (error instanceof TypeError) {
-		// fetch() throws a TypeError for DNS failures and refused connections.
-		return c.json({ error: "The page could not be reached" }, 502);
 	}
 	console.error("[scrape-web-page] request failed:", error);
 	return c.json({ error: "Scrape failed" }, 503);
