@@ -33,28 +33,23 @@ const CREATE_TABLE_SQL = `
 const MIN_TOKEN_LENGTH = 32;
 const MAX_STATS_DAYS = 366;
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+// Postgres has no year 0, and it can't parse the "+010000-..." string that toISOString writes for
+// the end of 9999-12-31.
+const FIRST_DAY = "0001-01-01";
+const LAST_DAY = "9999-12-30";
 
 const DAY_ERROR = "Send a date as YYYY-MM-DD, for example 2026-01-31";
 const ROLLUP_BODY_ERROR = 'Send an empty body, or {"date": "YYYY-MM-DD"}';
 const RANGE_ERROR = "Pass from and to as YYYY-MM-DD, for example ?from=2026-01-01&to=2026-01-31";
 
-// parseTrigger throws with these messages. The response bodies keep the codes they have always had.
-const TRIGGER_ERROR_CODES: Record<string, string> = {
-	"Missing x-neon-trigger-invocation-id header": "missing_header",
-	"Invalid trigger payload": "invalid_body",
-	"Invocation id mismatch": "invocation_id_mismatch",
-};
-
 const pool = new Pool({
-	// pg warns about sslmode=require on every connection; verify-full is what it does anyway.
 	connectionString: process.env.DATABASE_URL?.replace("sslmode=require", "sslmode=verify-full"),
 	max: 5,
 });
 attachDatabasePool(pool);
 
-// Days are UTC calendar days, written as YYYY-MM-DD. Dates that don't exist, such as 2026-02-30, fail.
 function isUtcDay(value: string): boolean {
-	if (!DAY_PATTERN.test(value)) return false;
+	if (!DAY_PATTERN.test(value) || value < FIRST_DAY || value > LAST_DAY) return false;
 	const time = Date.parse(`${value}T00:00:00Z`);
 	return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
 }
@@ -63,23 +58,35 @@ function dayField(message: string) {
 	return z.string({ error: message }).refine(isUtcDay, message);
 }
 
-// A schedule that runs shortly after midnight UTC rolls up the day that just ended.
 function previousDayOf(scheduledAt: Date): string {
 	return new Date(scheduledAt.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
-let tableReady: Promise<unknown> | undefined;
+async function createTable(): Promise<void> {
+	const client = await pool.connect();
+	try {
+		await client.query("begin");
+		await client.query("select pg_advisory_xact_lock(hashtext('aggregate-daily-stats:schema'))");
+		await client.query(CREATE_TABLE_SQL);
+		await client.query("commit");
+	} catch (error) {
+		await client.query("rollback").catch(() => undefined);
+		throw error;
+	} finally {
+		client.release();
+	}
+}
 
-// Creates daily_stats once per process. A failed attempt is retried on the next call.
-function ensureTable(): Promise<unknown> {
-	tableReady ??= pool.query(CREATE_TABLE_SQL).catch((error) => {
+let tableReady: Promise<void> | undefined;
+
+function ensureTable(): Promise<void> {
+	tableReady ??= createTable().catch((error) => {
 		tableReady = undefined;
 		throw error;
 	});
 	return tableReady;
 }
 
-// Recompute one UTC day in a single transaction. The upsert keeps one row per day.
 async function rollupDay(day: string): Promise<{ day: string; orders: number; revenue_cents: number }> {
 	const start = new Date(`${day}T00:00:00Z`);
 	const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
@@ -105,7 +112,6 @@ async function rollupDay(day: string): Promise<{ day: string; orders: number; re
 	}
 }
 
-// Checks the bearer token for routes that callers reach directly. Compares in constant time.
 function checkToken(c: Context): Response | null {
 	const expected = process.env.STATS_FUNCTION_TOKEN ?? "";
 	if (expected.length < MIN_TOKEN_LENGTH) {
@@ -133,14 +139,11 @@ const requireToken: MiddlewareHandler = async (c, next) => {
 	await next();
 };
 
-// An empty body rolls up yesterday. Anything else must be { "date": "YYYY-MM-DD" } and nothing
-// else, so a typo doesn't silently roll up the wrong day.
 const RollupBody = z.strictObject({ date: dayField(DAY_ERROR).optional() });
 
 const StatsQuery = z.object({ from: dayField(RANGE_ERROR), to: dayField(RANGE_ERROR) });
 
 const app = new Hono({
-	// Collapse "//" so a base URL copied with its trailing slash still matches.
 	getPath: (request) => new URL(request.url).pathname.replace(/\/{2,}/g, "/"),
 });
 
@@ -154,16 +157,14 @@ app.get("/", (c) =>
 		],
 	}),
 );
-app.all("/", (c) => c.json({ error: "Use GET" }, 405));
+app.all("/", (c) => c.json({ error: "Use GET" }, 405, { allow: "GET" }));
 
-// POST /rollup runs from a schedule trigger, or by hand with the token and an optional date.
-// Neon strips X-Neon-* headers from public requests, so a request that carries the trigger header
-// is a trigger delivery and parseTrigger checks it.
+// Neon strips X-Neon-* headers from public requests, so only a trigger delivery carries this header.
 app.post("/rollup", async (c) => {
 	if (c.req.header("x-neon-trigger-invocation-id") !== undefined) {
 		const invocation = await parseTrigger(c);
 		const scheduledAt = z.coerce.date().safeParse(invocation.data.scheduledAt);
-		if (!scheduledAt.success) return c.json({ error: "invalid_body" }, 400);
+		if (!scheduledAt.success) return c.json({ error: "Invalid trigger payload" }, 400);
 		return c.json({ ok: true, ...(await rollupDay(previousDayOf(scheduledAt.data))) });
 	}
 
@@ -181,7 +182,6 @@ app.post("/rollup", async (c) => {
 	}
 	const body = RollupBody.safeParse(json);
 	if (!body.success) {
-		// Problems with the body as a whole (not an object, or an unknown key) get the general message.
 		const wholeBody = body.error.issues.some((issue) => issue.path.length === 0);
 		return c.json({ error: wholeBody ? ROLLUP_BODY_ERROR : DAY_ERROR }, 400);
 	}
@@ -189,7 +189,7 @@ app.post("/rollup", async (c) => {
 	const day = body.data.date ?? previousDayOf(new Date());
 	return c.json({ ok: true, ...(await rollupDay(day)) });
 });
-app.all("/rollup", (c) => c.json({ error: "Use POST" }, 405));
+app.all("/rollup", (c) => c.json({ error: "Use POST" }, 405, { allow: "POST" }));
 
 app.get(
 	"/stats",
@@ -207,7 +207,6 @@ app.get(
 			);
 		}
 
-		// Before the first rollup the table doesn't exist yet. Creating it here returns no rows instead of an error.
 		await ensureTable();
 		const { rows } = await pool.query(
 			`select to_char(day, 'YYYY-MM-DD') as day, orders, revenue_cents
@@ -228,14 +227,12 @@ app.get(
 		});
 	},
 );
-app.all("/stats", (c) => c.json({ error: "Use GET" }, 405));
+app.all("/stats", (c) => c.json({ error: "Use GET" }, 405, { allow: "GET" }));
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));
 
 app.onError((error, c) => {
-	if (error instanceof HTTPException) {
-		return c.json({ error: TRIGGER_ERROR_CODES[error.message] ?? error.message }, error.status);
-	}
+	if (error instanceof HTTPException) return c.json({ error: error.message }, error.status);
 	console.error("[aggregate-daily-stats] failed:", error);
 	return c.json({ error: "Stats are unavailable" }, 503);
 });
