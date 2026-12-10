@@ -1,6 +1,6 @@
 # Store form submissions and notify Slack
 
-This Neon Function takes a contact or waitlist form submission, blocks obvious spam, stores it in Postgres, and posts it to a Slack channel. Your site's form posts straight to the function from the browser, so there's no server route to write. It's built on [Hono](https://hono.dev) for routing and CORS, and zod for validation.
+This Neon Function takes a contact or waitlist form submission, blocks obvious spam, stores it in Postgres, and posts it to a Slack channel. Your site's form posts straight to the function from the browser, so you don't write a server route. It uses [Hono](https://hono.dev) for routing and CORS, and zod for validation.
 
 ## Scaffold it
 
@@ -15,7 +15,7 @@ The CLI writes `functions/handleformsubmission/index.ts`, declares the function 
 
 ## Configure
 
-Create an [incoming webhook](https://api.slack.com/messaging/webhooks) for the channel that should get submissions. Add it and your site's origin to `.env.local`, keeping the Neon values already there. All three variables are optional, so add only the ones you need:
+Create an [incoming webhook](https://api.slack.com/messaging/webhooks) for the channel that should get submissions. Append it and your site's origin to `.env.local`, which keeps the Neon values already there. All three variables are optional, so add only the ones you need:
 
 ```bash
 cat >> .env.local <<EOF_ENV
@@ -98,7 +98,7 @@ Post the form with `fetch`. Include a hidden honeypot field named `website`: peo
 </script>
 ```
 
-The function also reads URL-encoded and multipart fields, so `body: new FormData(event.target)` works without the `content-type` header. A plain HTML form with `action` set to the function URL works too, but the browser then shows the JSON response, so use `fetch` for a better page.
+The function also reads URL-encoded and multipart fields, so `body: new FormData(event.target)` works without the `content-type` header. A plain HTML form with `action` set to the function URL works too. The browser then shows the raw JSON response, so `fetch` gives a better page.
 
 ## Errors
 
@@ -111,16 +111,21 @@ Every error is JSON with an `error` message.
 | `403` | The `Origin` header isn't in `ALLOWED_ORIGINS`. |
 | `405` | A method other than `POST` or `OPTIONS` on `/submit`. |
 | `413` | The body is larger than 20,000 bytes. |
-| `429` | A rate limit was hit. `Retry-After` gives the seconds until the window resets. |
+| `429` | The submission went over a rate limit. `Retry-After` gives the seconds until the window resets. |
 | `503` | `FORM_SUBMIT_TOKEN` is shorter than 32 characters, or Postgres is unreachable. |
 
 ## How it works
 
-1. A browser request from an origin that isn't in `ALLOWED_ORIGINS` gets `403`. Browsers always send an `Origin` header on these posts. Requests without one, such as from `curl` or a server, are allowed. When `FORM_SUBMIT_TOKEN` is set, the function also checks the bearer token in constant time and rejects a missing or wrong one with `401`.
-2. A non-empty `website` field returns `400` without storing anything.
-3. The email is trimmed and lowercased, and the name and message are checked for length.
-4. Three fixed-window limits apply, checked in this order: 10 submissions per IP address every 10 minutes, 5 per email address every 10 minutes, and 200 accepted submissions per hour for the whole form. The first limit that's exceeded returns `429` with `Retry-After`, and the later ones aren't counted, so a flood from one address doesn't use up the form's limit. The counters use the same atomic Postgres upsert as `rate-limit-postgres`, and store a hash of each address rather than the address itself. The IP address is the first `X-Forwarded-For` entry, which Neon sets to the real client address on deployed Functions.
-5. The row goes into `form_submissions` in the same statement that takes a slot from the whole-form limit, so concurrent submissions can't go past it. Then the function posts a summary to Slack, with `<`, `>`, and `&` escaped so a submission can't ping a channel or add links. If Slack fails, the row is still stored, `notified` is `false`, and `notified_at` stays empty.
+1. A browser request from an origin that isn't in `ALLOWED_ORIGINS` gets `403`. Browsers always send an `Origin` header on these posts. The function allows requests without one, such as from `curl` or a server. When `FORM_SUBMIT_TOKEN` is set, the function also checks the bearer token in constant time and rejects a missing or wrong one with `401`.
+2. A non-empty `website` field returns `400`, and the function stores nothing.
+3. The function trims and lowercases the email and checks the length of the name and message.
+4. The function checks three fixed-window limits, in this order:
+   - 10 submissions per IP address every 10 minutes
+   - 5 submissions per email address every 10 minutes
+   - 200 accepted submissions per hour for the whole form
+
+   The first limit that a submission goes over returns `429` with `Retry-After`. The function doesn't count that submission against the later limits, so a flood from one address doesn't use up the form's limit. The counters use the same atomic Postgres upsert as `rate-limit-postgres`. They store a hash of each address, not the address itself. The IP address is the first `X-Forwarded-For` entry, which Neon sets to the real client address on deployed Functions.
+5. The function inserts the row into `form_submissions` in the same statement that takes a slot from the whole-form limit, so concurrent submissions can't go past it. It then posts a summary to Slack. It escapes `<`, `>`, and `&` first, so a submission can't ping a channel or add links. If the Slack post fails, the row is still stored, `notified` is `false`, and `notified_at` stays empty.
 
 ## Ways to adapt it
 
@@ -132,7 +137,7 @@ Give your agent one of these prompts:
 
 ## Notes
 
-- The function does not retry a failed Slack post. The row is still stored, so find the ones that were not sent with `SELECT * FROM form_submissions WHERE notified_at IS NULL`.
+- The function doesn't retry a failed Slack post. The row is still stored, so find unsent submissions with `SELECT * FROM form_submissions WHERE notified_at IS NULL`.
 - Add a `form_submissions` retention job if you keep personal data you no longer need.
-- `ALLOWED_ORIGINS` stops other websites from posting to your form from their pages, but a script outside a browser can send any `Origin` header or none. The honeypot and the rate limits are what stop those, and a bot can get past a honeypot. For stronger protection, add a CAPTCHA such as Cloudflare Turnstile and verify its token in `submit`.
-- Someone who rotates many IP addresses and email addresses can still reach the form-wide limit, and the form then returns `429` to everyone until the hour ends. If your form must stay open, raise `FORM_LIMIT`, or add a CAPTCHA.
+- `ALLOWED_ORIGINS` stops other websites from posting to your form from their pages. A script outside a browser can send any `Origin` header or none. Only the honeypot and the rate limits stop those scripts, and a bot can get past a honeypot. For stronger protection, add a CAPTCHA such as Cloudflare Turnstile and verify its token in `submit`.
+- Someone who rotates many IP addresses and email addresses can still reach the form-wide limit. The form then returns `429` to everyone until the hour ends. If your form must stay open, raise `FORM_LIMIT` or add a CAPTCHA.
