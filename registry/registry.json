@@ -382,6 +382,14 @@
 			"description": "Validate contact or waitlist form posts, block honeypot and flood traffic, store each submission in Postgres, and post it to a Slack channel.",
 			"path": "handle-form-submissions/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "send-welcome-email",
+			"provider": "Neon",
+			"title": "Send a welcome email with Resend",
+			"description": "Handle the Managed Better Auth user.created webhook, send one welcome email per user through Resend, and record each send in Postgres.",
+			"path": "send-welcome-email/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
