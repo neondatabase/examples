@@ -44,7 +44,6 @@ const ROUTES = {
 		"Function Trigger deliveries for storage_object_created. Crops the upload to a square and saves it on the user's row.",
 };
 
-// The upload body. The signed URL covers exactly this type and size.
 const UPLOAD_BODY = z.object(
 	{
 		contentType: z
@@ -85,10 +84,10 @@ function getPool(): Pool {
 }
 
 // Creates the tables on first use, so the deployed function needs no separate migration step.
-// Memoized so concurrent requests share one CREATE; a failure resets it so the next request retries.
 function ensureTable(): Promise<void> {
 	tableReady ??= getPool()
 		.query(`
+			SELECT pg_advisory_xact_lock(hashtext('upload-user-avatar:schema'));
 			CREATE TABLE IF NOT EXISTS user_avatars (
 				user_id text PRIMARY KEY,
 				avatar_key text NOT NULL,
@@ -113,7 +112,6 @@ function ensureTable(): Promise<void> {
 let jwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 let jwksUrlInUse: string | undefined;
 
-// Verifies the Managed Better Auth JWT and returns the user id, or null when it's missing or invalid.
 async function verifyUser(authorization: string | undefined): Promise<string | null> {
 	const authUrl = process.env.NEON_AUTH_BASE_URL;
 	const jwksUrl = process.env.NEON_AUTH_JWKS_URL;
@@ -135,10 +133,9 @@ async function verifyUser(authorization: string | undefined): Promise<string | n
 
 type Vars = { Variables: { userId: string } };
 
-// Signed-in routes: 503 until Managed Better Auth is on for the branch, 401 without a valid JWT.
 const requireUser = createMiddleware<Vars>(async (c, next) => {
 	if (!process.env.NEON_AUTH_BASE_URL || !process.env.NEON_AUTH_JWKS_URL) {
-		return c.json({ error: "Managed Better Auth is not enabled on this branch" }, 503);
+		return c.json({ error: "Managed Better Auth isn't set up. Set auth: true in neon.ts, then run neon deploy." }, 503);
 	}
 	const userId = await verifyUser(c.req.header("authorization"));
 	if (!userId) return c.json({ error: "Unauthorized" }, 401, { "www-authenticate": "Bearer" });
@@ -146,7 +143,6 @@ const requireUser = createMiddleware<Vars>(async (c, next) => {
 	await next();
 });
 
-// Counts one upload URL against the caller's daily limit. Returns false once it's used up.
 async function useDailyUploads(userId: string): Promise<boolean> {
 	await ensureTable();
 	const { rows } = await getPool().query<{ requests: number }>(
@@ -173,13 +169,11 @@ async function deleteObject(bucket: string, key: string): Promise<void> {
 		.catch((error) => console.error("[upload-user-avatar] could not delete an object:", error));
 }
 
-// Skips an upload that can't become an avatar, and deletes it so it doesn't stay in the bucket.
 async function rejectUpload(bucket: string, key: string, reason: string) {
 	await deleteObject(bucket, key);
 	return skipped(bucket, key, `${reason} The upload was deleted.`);
 }
 
-// Trigger delivery: crop the new upload to a square and save it on the user's row.
 async function cropUpload(bucket: string, key: string) {
 	const match = /^avatars\/([A-Za-z0-9_-]{1,128})\/[^/]+$/.exec(key);
 	if (bucket !== BUCKET || !match) return skipped(bucket, key, "The object is not an avatar upload under avatars/<user-id>/.");
@@ -202,7 +196,6 @@ async function cropUpload(bucket: string, key: string) {
 	let square: Buffer;
 	try {
 		const image = sharp(bytes, { failOn: "error", limitInputPixels: MAX_INPUT_PIXELS });
-		// Check the real format, not the content type the client sent.
 		const { format } = await image.metadata();
 		if (!format || !ACCEPTED_FORMATS.has(format)) return rejectUpload(bucket, key, "The object is not a JPEG, PNG, or WebP image.");
 		// rotate() applies the EXIF orientation, so phone photos aren't sideways.
@@ -224,7 +217,6 @@ async function cropUpload(bucket: string, key: string) {
 	const outputKey = `processed-avatars/${userId}/${uploadId}.jpg`;
 	await getS3().send(new PutObjectCommand({ Bucket: bucket, Key: outputKey, Body: square, ContentType: "image/jpeg" }));
 
-	// Save the new avatar only if it's newer than the one on the row.
 	await ensureTable();
 	const { rows } = await getPool().query<{ previous_key: string | null; applied: boolean }>(
 		`WITH previous AS (SELECT avatar_key FROM user_avatars WHERE user_id = $1),
@@ -243,7 +235,6 @@ async function cropUpload(bucket: string, key: string) {
 	);
 	const result = rows[0]!;
 
-	// The original upload isn't needed once it's cropped.
 	await deleteObject(bucket, key);
 	if (!result.applied) {
 		await deleteObject(bucket, outputKey);
@@ -255,7 +246,6 @@ async function cropUpload(bucket: string, key: string) {
 }
 
 const app = new Hono<Vars>({
-	// Collapse "//" so a base URL copied with its trailing slash still matches.
 	getPath: (request) => new URL(request.url).pathname.replace(/\/{2,}/g, "/"),
 });
 
@@ -270,6 +260,7 @@ app.get("/", (c) =>
 		routes: ROUTES,
 	}),
 );
+app.all("/", (c) => c.json({ error: "Use GET" }, 405, { allow: "GET" }));
 
 app.post(
 	"/avatar/upload",
@@ -315,7 +306,7 @@ app.post(
 		}
 	},
 );
-app.all("/avatar/upload", (c) => c.body(null, 405, { Allow: "POST" }));
+app.all("/avatar/upload", (c) => c.json({ error: "Use POST" }, 405, { allow: "POST" }));
 
 app.get("/avatar", requireUser, async (c) => {
 	try {
@@ -336,9 +327,8 @@ app.get("/avatar", requireUser, async (c) => {
 		return c.json({ error: "Could not read the avatar" }, 502);
 	}
 });
-app.all("/avatar", (c) => c.body(null, 405, { Allow: "GET" }));
+app.all("/avatar", (c) => c.json({ error: "Use GET" }, 405, { allow: "GET" }));
 
-// Function Trigger deliveries. parseTriggerDelivery checks the invocation header and body.
 app.post("/object", async (c) => {
 	const parsed = await parseTriggerDelivery(c.req.raw);
 	if (!parsed.ok) return c.json({ error: parsed.error }, parsed.error === "invalid_body" ? 400 : 401);
@@ -355,11 +345,10 @@ app.post("/object", async (c) => {
 		return c.json({ error: "Could not crop the image" }, 502);
 	}
 });
-app.all("/object", (c) => c.body(null, 405, { Allow: "POST" }));
+app.all("/object", (c) => c.json({ error: "Use POST" }, 405, { allow: "POST" }));
 
 app.notFound((c) => c.json({ error: "Not found", routes: ROUTES }, 404));
 
-// A malformed JSON body is a bad request, not a server error.
 app.onError((error, c) => {
 	if (error instanceof HTTPException && error.status === 400) return c.json({ error: BODY_MESSAGE }, 400);
 	console.error("[upload-user-avatar] request failed:", error);

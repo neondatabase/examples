@@ -3,7 +3,7 @@
 	"id": "upload-user-avatar",
 	"provider": "Neon",
 	"title": "Upload profile photos as square avatars",
-	"description": "Let signed-in users upload a profile photo. A Managed Better Auth JWT gates the upload URL, and a storage trigger crops each new image to a square and saves its URL on the user's row in Postgres.",
+	"description": "Let signed-in users upload a profile photo. A Managed Better Auth JWT gates the upload URL, and a storage trigger crops each new image to a square and saves its key on the user's row in Postgres.",
 	"categories": ["auth", "storage"],
 	"layout": "router",
 	"dependencies": [

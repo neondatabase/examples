@@ -1,8 +1,8 @@
 # Upload profile photos as square avatars
 
-This Neon Function lets a signed-in user upload a profile photo and get back a square avatar. The route checks the caller's [Managed Better Auth](https://neon.com/docs/auth/overview) JWT and returns a presigned upload URL that only writes under `avatars/<user-id>/`. A [storage trigger](https://neon.com/docs/compute/functions/triggers/overview) runs the function after each upload. The function crops the image to a 512 by 512 square, writes it to Object Storage, and saves the avatar on the user's row in a `user_avatars` table in Postgres.
+This Neon Function lets a signed-in user upload a profile photo and get back a square avatar. The upload route checks the caller's [Managed Better Auth](https://neon.com/docs/auth/overview) JWT and returns a presigned upload URL that only writes under `avatars/<user-id>/`. A [storage trigger](https://neon.com/docs/compute/functions/triggers/overview) runs the function after each upload. The function crops the image to a 512 by 512 square, writes it to Object Storage, and saves the avatar's key on the user's row in a `user_avatars` table in Postgres.
 
-Uploads go straight from the browser to [Neon Object Storage](https://neon.com/docs/storage/overview), so the image bytes never pass through your function. The crop uses [Sharp](https://sharp.pixelplumbing.com/), the image library most Node.js apps use. Sharp runs compiled code, so the function needs `externalPackages: ["sharp"]` in `neon.ts` to ship the Linux build that Neon Functions need. You add that line after scaffolding, as shown below. The function is built on [Hono](https://hono.dev), zod, and [jose](https://github.com/panva/jose) for JWT checks.
+The browser uploads straight to [Neon Object Storage](https://neon.com/docs/storage/overview), so the image bytes never pass through your function. The function uses [Hono](https://hono.dev), zod, [jose](https://github.com/panva/jose) for JWT checks, and [Sharp](https://sharp.pixelplumbing.com/) for the crop.
 
 ## Scaffold it
 
@@ -15,15 +15,15 @@ neon link
 neon functions new upload-user-avatar
 ```
 
-The CLI writes `functions/uploaduseravatar/index.ts`, and adds the function, Managed Better Auth (`auth: true`), the `avatars` bucket, and the `crop-avatars` trigger to `neon.ts`. It also installs the template's dependencies.
+The CLI writes `functions/uploaduseravatar/index.ts` and installs the template's dependencies. It also adds the function, the `avatars` bucket, and the `crop-avatars` trigger to `neon.ts`, and sets `auth: true` to turn on Managed Better Auth.
 
-Sharp ships a compiled binary, so `externalPackages` copies its Linux build into the deploy instead of bundling it. The CLI doesn't copy this setting from the template, so add it to the `uploaduseravatar` entry in `neon.ts`:
+Sharp ships a compiled binary. `externalPackages` copies its Linux build into the deploy instead of bundling it. The CLI doesn't copy this setting from the template, so add it to the `uploaduseravatar` entry in `neon.ts`:
 
 ```ts
 externalPackages: ["sharp"],
 ```
 
-Object Storage is available in `aws-us-east-2`, `aws-us-east-1`, `aws-eu-central-1`, and `aws-ap-southeast-1`. See [Object Storage](https://neon.com/docs/storage/overview).
+Object Storage and Functions are available in `aws-us-east-2`, `aws-us-east-1`, `aws-eu-central-1`, and `aws-ap-southeast-1`. See [Object Storage](https://neon.com/docs/storage/overview).
 
 ## Deploy
 
@@ -31,23 +31,21 @@ Object Storage is available in `aws-us-east-2`, `aws-us-east-1`, `aws-eu-central
 neon deploy --env .env.local
 ```
 
-The deploy enables Managed Better Auth on the branch, creates the `avatars` bucket, deploys the function, and creates the `crop-avatars` trigger. It also pulls `DATABASE_URL`, the `AWS_*` storage variables, and the `NEON_AUTH_*` variables into `.env.local`.
+The deploy turns on Managed Better Auth for the branch, creates the `avatars` bucket, deploys the function, and creates the `crop-avatars` trigger. It then pulls `DATABASE_URL`, the `AWS_*` storage variables, and the `NEON_AUTH_*` variables into `.env.local`. The function creates its tables the first time it runs, so you don't need a migration.
 
-The function creates the `user_avatars` table the first time it runs, so there is no migration to run.
-
-Set `FUNCTION_URL` to the URL from `neon functions get`, without its trailing slash, and load `.env.local` into your shell for the requests below:
+Set `FUNCTION_URL` to the URL that `neon functions get` prints, without its trailing slash. Then load `.env.local` into your shell for the requests below:
 
 ```bash
 neon functions get uploaduseravatar
-FUNCTION_URL=https://<function-host>   # the printed URL, without the trailing /
+FUNCTION_URL=https://<function-host>
 set -a; source .env.local; set +a
 ```
 
 ## Try it
 
-Get a JWT for a signed-in user. Managed Better Auth tokens last 15 minutes, so request a new one when you need it. In your app, with the [React SDK](https://neon.com/docs/auth/quick-start/react), call `authClient.token()` and use `data.token`.
+Get a JWT for a signed-in user. Managed Better Auth tokens last 15 minutes, so request a new one when yours expires. In your app, call `authClient.token()` from the [React SDK](https://neon.com/docs/auth/quick-start/react) and use `data.token`.
 
-To test from the terminal, trust a local origin, sign up a test user, and exchange the session cookie for a JWT. The commands use `jq`. Use a new email address each time you run them, because each address can sign up once:
+To test from the terminal, trust a local origin, sign up a test user, and exchange the session cookie for a JWT. The commands use `jq`. Each email address can sign up once, so use a new one each time:
 
 ```bash
 neon neon-auth domain add http://localhost:3000
@@ -57,7 +55,7 @@ curl -s -c cookies.txt "$NEON_AUTH_BASE_URL/sign-up/email" \
 TOKEN=$(curl -s -b cookies.txt "$NEON_AUTH_BASE_URL/token" -H 'origin: http://localhost:3000' | jq -r .token)
 ```
 
-Ask for an upload URL. Send the file's type and its exact size in bytes. The URL is signed for that size, so the upload can't be a bigger file:
+Ask for an upload URL. Send the file's type and its exact size in bytes:
 
 ```bash
 SIZE=$(wc -c < ./photo.jpg | tr -d ' ')
@@ -109,7 +107,7 @@ Open `avatarUrl` in a browser to see the square image.
 neon dev
 ```
 
-`neon dev` serves the function at `http://localhost:8787/`. Uploads to the bucket fire the deployed trigger, not the local function. To run a trigger delivery against the local function, post the delivery body that Neon sends. `neon dev` forwards the `x-neon-trigger-invocation-id` header that the deployed proxy strips from outside callers:
+`neon dev` serves the function at `http://localhost:8787/`. Uploads fire the deployed trigger, not the local function. To send a trigger delivery to the local function, post the body that Neon sends. The deployed function never sees an `x-neon-trigger-invocation-id` header from outside callers, but `neon dev` passes it through:
 
 ```bash
 curl -X POST http://localhost:8787/object \
@@ -127,24 +125,46 @@ The object must exist in the bucket for the function to read it.
 | Route | Caller | Purpose |
 | --- | --- | --- |
 | `GET /` | Anyone | Returns the route list and the setup steps. |
-| `POST /avatar/upload` | Signed-in user | Takes `{ contentType, contentLength }` and returns `201` with a presigned PUT URL for `avatars/<user-id>/`, valid for 5 minutes and signed for that type and size. Accepts `image/jpeg`, `image/png`, and `image/webp` up to 10 MB. Each user can request 20 upload URLs a day. |
-| `GET /avatar` | Signed-in user | Returns a fresh presigned URL for the caller's avatar, valid for 1 hour, or `404` if there is none yet. |
-| `POST /object` | Neon trigger only | Crops the new upload to 512 by 512 pixels, writes a JPEG under `processed-avatars/<user-id>/`, updates the row in `user_avatars`, and deletes the original upload and the user's previous avatar. |
+| `POST /avatar/upload` | Signed-in user | Takes `{ contentType, contentLength }` and returns `201` with a presigned PUT URL under `avatars/<user-id>/`. The URL is valid for 5 minutes and signed for that type and size. Accepts `image/jpeg`, `image/png`, and `image/webp` up to 10 MB. |
+| `GET /avatar` | Signed-in user | Returns a fresh presigned URL for the caller's avatar, valid for 1 hour. |
+| `POST /object` | Neon trigger only | Crops the new upload to 512 by 512 pixels and writes a JPEG under `processed-avatars/<user-id>/`. It then updates the row in `user_avatars` and deletes the original upload and the user's previous avatar. |
 
 </Operations>
 
-A missing or invalid JWT returns `401` and no upload URL. A body with an unsupported `contentType` or a missing or too large `contentLength` returns `400`, and the 21st upload URL in a day returns `429`. Both avatar routes return `503` until Managed Better Auth is on. The trigger returns `200` with `"status": "skipped"` and a reason when the object is not under `avatars/<user-id>/`, is empty, is larger than 10 MB or 50 megapixels, or isn't really a JPEG, PNG, or WebP image, whatever its content type says. A rejected upload is deleted.
+The trigger returns `200` with `"status": "skipped"` and a `reason` when it doesn't crop the object. That happens when the object:
+
+- isn't under `avatars/<user-id>/`.
+- is empty, larger than 10 MB, or larger than 50 megapixels.
+- isn't really a JPEG, PNG, or WebP image, whatever its content type says, or can't be read.
+- was deleted before the function read it.
+- is older than the avatar already on the user's row.
+
+The function deletes each rejected upload. Neon doesn't retry a `200`.
+
+## Errors
+
+| Status | When |
+| --- | --- |
+| `400` | The upload body isn't JSON, `contentType` isn't `image/jpeg`, `image/png`, or `image/webp`, or `contentLength` is missing, not an integer, or over 10 MB. On `POST /object`, the trigger payload is invalid. |
+| `401` | The JWT is missing, expired, or invalid. On `POST /object`, the `x-neon-trigger-invocation-id` header is missing or doesn't match the payload. |
+| `404` | `GET /avatar` before the user has an avatar, or a path that isn't a route. |
+| `405` | The method isn't allowed on the route. The `Allow` header names the method to use. |
+| `429` | The user already requested 20 upload URLs today, in UTC. |
+| `502` | Object Storage or Postgres failed. On `POST /object`, Neon retries the delivery. |
+| `503` | Managed Better Auth isn't set up on the branch. Set `auth: true` in `neon.ts`, then run `neon deploy`. |
 
 ## Notes
 
-- The upload URL is signed for one file type and size, so storage refuses an upload with a different `content-length`. Each user can request 20 upload URLs a day (`DAILY_UPLOADS_PER_USER`), counted in `avatar_upload_usage`. Refused requests are counted too, so the count can go past 20.
-- The function deletes the original upload once it's cropped, a rejected upload, and the user's previous avatar, so the bucket holds one avatar per user.
-- Each upload gets its own output key, and the row only moves to a newer upload. Two uploads that finish out of order can't leave the older photo as the avatar.
+- Storage refuses an upload whose `content-length` or `content-type` differs from the ones the URL was signed for.
+- Each user can request 20 upload URLs a day. `DAILY_UPLOADS_PER_USER` sets the limit, and the `avatar_upload_usage` table holds the count. Refused requests count too, so the count can go past 20.
+- The function deletes the original upload once it's cropped, each rejected upload, and the user's previous avatar, so the bucket holds one avatar per user.
+- Each upload gets its own output key, and the row only moves to a newer upload. "Newer" uses the upload's `LastModified` time, which has one-second resolution, so of two uploads in the same second, the one processed last wins.
 - The row stores the object key, not a URL. `GET /avatar` presigns a fresh URL each time.
+- The function applies the EXIF orientation, so a photo taken sideways gets an upright avatar.
 - The crop keeps the center of the image. To keep the most interesting part instead, such as a face, change `position: "centre"` to `position: sharp.strategy.attention`.
-- Sharp's prebuilt Linux build doesn't read HEIC, the default format for iPhone photos. Ask your app to upload JPEG, or convert HEIC in the browser before the upload.
-- The avatar is stored in `user_avatars`, keyed by the user's ID as text. To join it to `neon_auth.user`, compare `user_avatars.user_id` with `neon_auth.user.id::text`.
-- The trigger doesn't check a user token. It trusts only deliveries that pass `parseTriggerDelivery`.
+- Sharp's prebuilt Linux build doesn't read HEIC, the default format for iPhone photos. Have your app upload JPEG, or convert HEIC in the browser before the upload.
+- `user_avatars` is keyed by the user's ID as text. To join it to `neon_auth.user`, compare `user_avatars.user_id` with `neon_auth.user.id::text`.
+- The trigger route doesn't check a user token. It only accepts deliveries that pass `parseTriggerDelivery`.
 
 ## Ways to adapt it
 
