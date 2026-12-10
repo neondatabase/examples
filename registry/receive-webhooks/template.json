@@ -1,0 +1,23 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "receive-webhooks",
+	"provider": "Neon",
+	"title": "Receive webhooks and store them in Postgres",
+	"description": "Verify HMAC-signed webhooks, store each delivery once in Postgres, process it after the response, and replay stored events.",
+	"categories": ["api"],
+	"layout": "router",
+	"dependencies": ["@hono/zod-validator@0.9.1", "@neon/functions@0.11.0", "@types/pg@8.23.1", "hono@4.13.18", "pg@8.23.1", "zod@4.6.7"],
+	"environment": [
+		{
+			"name": "WEBHOOK_SECRET",
+			"description": "The signing secret that the sender gives you for this endpoint. The function checks each delivery's X-Hub-Signature-256 header against it. GitHub uses this format. Change the header names in functions/index.ts for other senders.",
+			"required": true
+		},
+		{
+			"name": "WEBHOOK_REPLAY_TOKEN",
+			"description": "A random token of at least 32 characters, for example from openssl rand -hex 32, that callers send as Authorization: Bearer <token> to POST /replay. Neon Function URLs are public, so the route requires it.",
+			"required": true
+		}
+	],
+	"features": ["postgres"]
+}

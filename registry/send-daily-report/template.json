@@ -1,0 +1,37 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "send-daily-report",
+	"provider": "Neon",
+	"title": "Send a daily database report to Slack or email",
+	"description": "On a schedule, run read-only SQL over the last 24 hours and send a summary to Slack or by email with Resend.",
+	"categories": ["observability", "email"],
+	"layout": "router",
+	"dependencies": ["@neon/functions@0.11.0", "@types/pg@8.23.1", "hono@4.13.18", "pg@8.23.1", "zod@4.6.7"],
+	"environment": [
+		{
+			"name": "SLACK_WEBHOOK_URL",
+			"description": "Slack incoming webhook URL for the channel that gets the report. Set this, or set RESEND_API_KEY, REPORT_EMAIL_TO, and REPORT_FROM_EMAIL, or both.",
+			"required": false
+		},
+		{
+			"name": "RESEND_API_KEY",
+			"description": "Resend API key with permission to send email. Used together with REPORT_EMAIL_TO and REPORT_FROM_EMAIL.",
+			"required": false
+		},
+		{
+			"name": "REPORT_EMAIL_TO",
+			"description": "Recipient address for the report. Separate several addresses with commas.",
+			"required": false
+		},
+		{
+			"name": "REPORT_FROM_EMAIL",
+			"description": "Sender address for the report. Use an address on a domain you have verified in Resend.",
+			"required": false
+		},
+		{
+			"name": "REPORT_FUNCTION_TOKEN",
+			"description": "A random token of at least 32 characters, for example from openssl rand -hex 32, that callers send as Authorization: Bearer <token> to GET /preview. Neon Function URLs are public, so the function requires it."
+		}
+	],
+	"features": ["postgres", { "id": "function-triggers", "types": ["schedule"] }]
+}
