@@ -1,0 +1,24 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "scrape-web-page",
+	"provider": "Neon",
+	"title": "Get the main content of a web page as Markdown",
+	"description": "Fetch a URL, extract the readable article with its title and main image as Markdown, and optionally save it to Postgres. Requires a Managed Better Auth JWT.",
+	"categories": ["api", "auth"],
+	"layout": "router",
+	"dependencies": [
+		"@hono/zod-validator@0.9.1",
+		"@mozilla/readability@0.6.0",
+		"@neon/functions@0.11.0",
+		"@types/pg@8.23.1",
+		"@types/turndown@5.0.6",
+		"hono@4.13.18",
+		"jose@6.2.12",
+		"linkedom@0.18.15",
+		"pg@8.23.1",
+		"turndown@7.2.5",
+		"undici@7.30.2",
+		"zod@4.6.7"
+	],
+	"features": ["auth", "postgres"]
+}
