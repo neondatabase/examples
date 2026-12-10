@@ -438,6 +438,14 @@
 			"description": "Insert notifications in Postgres and push them to each signed-in user's open app with Neon Realtime. Marking one as read removes it from the live list without a refresh.",
 			"path": "show-live-notifications/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "show-job-progress",
+			"provider": "Neon",
+			"title": "Show job progress with Realtime",
+			"description": "Run a long job in a function that writes its progress to Postgres. The app subscribes to the job's row with Neon Realtime and moves a progress bar as the job runs, without polling.",
+			"path": "show-job-progress/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
