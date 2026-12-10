@@ -3,7 +3,7 @@
 	"id": "software-factory",
 	"provider": "Neon",
 	"title": "Software factory",
-	"description": "Coding agents in Freestyle VMs fix Sentry errors, implement GitHub issues, and review pull requests. A cron trigger runs the factory every minute, jobs live in Postgres, and an MCP server lists and starts them.",
+	"description": "A starting point for your own software factory: a Neon Function turns signals into coding-agent jobs in Freestyle VMs. The example signals fix Sentry errors, implement GitHub issues, and review pull requests, and you add, remove, or change them in code. A cron trigger runs the factory every minute, jobs live in Postgres, and an MCP server lists and starts them.",
 	"categories": ["agents", "ai"],
 	"layout": "router",
 	"dependencies": [
@@ -49,11 +49,6 @@
 			"name": "FACTORY_TOKEN",
 			"description": "MCP clients send this as Authorization: Bearer <token>. At least 32 characters, for example from openssl rand -hex 32.",
 			"required": true
-		},
-		{
-			"name": "SENTRY_ASSIGNEE",
-			"description": "The Sentry user or team (#slug) whose assigned issues the factory fixes. Defaults to #factory. Keep Sentry ownership rules and suspect commits from assigning to it.",
-			"required": false
 		},
 		{
 			"name": "SENTRY_AUTO_MERGE",
