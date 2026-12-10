@@ -1,0 +1,28 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "handle-form-submissions",
+	"provider": "Neon",
+	"title": "Store form submissions and notify Slack",
+	"description": "Accept contact or waitlist form posts straight from the browser, block honeypot and flood traffic, store each submission in Postgres, and post it to a Slack channel.",
+	"categories": ["api"],
+	"layout": "router",
+	"dependencies": ["@neon/functions@0.11.0", "@types/pg@8.23.1", "hono@4.13.18", "pg@8.23.1", "zod@4.6.7"],
+	"environment": [
+		{
+			"name": "FORM_SUBMIT_TOKEN",
+			"description": "Optional. Set it only if your server forwards submissions: a random token of at least 32 characters, for example from openssl rand -hex 32, sent as Authorization: Bearer <token>. When it is set, browsers can't post directly. Keep it out of browser code.",
+			"required": false
+		},
+		{
+			"name": "SLACK_WEBHOOK_URL",
+			"description": "Optional. Slack incoming webhook URL for the channel that should get each new submission. Without it, submissions are stored but not sent anywhere.",
+			"required": false
+		},
+		{
+			"name": "ALLOWED_ORIGINS",
+			"description": "Optional. Comma-separated origins allowed to post from a browser, for example https://example.com,https://www.example.com. Leave it empty to accept any origin while testing.",
+			"required": false
+		}
+	],
+	"features": ["postgres"]
+}
