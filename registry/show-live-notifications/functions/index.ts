@@ -3,6 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import { attachDatabasePool } from "@neon/functions";
 import { createRealtime, rawSql } from "@neon/realtime/server";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { Pool } from "pg";
@@ -13,6 +14,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const USER_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_TITLE = 200;
 const MAX_BODY = 2_000;
+const MAX_REQUEST_BYTES = 16_000;
 
 const ROUTES = {
 	"GET /": "This route index.",
@@ -29,7 +31,6 @@ LIMIT 50`;
 
 const NOT_OBJECT = "Send a JSON object body";
 
-// A field problem gets its own message. A body that isn't an object fails on the root path, so it gets the general one.
 function badBody(error: { issues: readonly { path: readonly PropertyKey[]; message: string }[] }, c: Context<any, any, any>, general: string) {
 	const issue = error.issues[0];
 	return c.json({ error: issue && issue.path.length > 0 ? issue.message : general }, 400);
@@ -58,7 +59,6 @@ let tableReady: Promise<void> | undefined;
 function getPool(): Pool {
 	if (!pool) {
 		pool = new Pool({
-			// Neon URLs say sslmode=require. verify-full keeps the same checks and avoids a pg warning.
 			connectionString: process.env.DATABASE_URL?.replace("sslmode=require", "sslmode=verify-full"),
 			max: 3,
 		});
@@ -67,10 +67,14 @@ function getPool(): Pool {
 	return pool;
 }
 
-// Creates the table on first use. Realtime needs a primary key and no row-level security.
+class ConfigError extends Error {}
+
+// Realtime needs a primary key and no row-level security. A multi-statement query runs as one
+// transaction, so the advisory lock covers both CREATE statements.
 function ensureTable(): Promise<void> {
 	tableReady ??= getPool()
 		.query(`
+			SELECT pg_advisory_xact_lock(hashtext('show-live-notifications:schema'));
 			CREATE TABLE IF NOT EXISTS notifications (
 				id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 				user_id text NOT NULL,
@@ -90,14 +94,13 @@ function ensureTable(): Promise<void> {
 	return tableReady;
 }
 
-// The SDK seals queries locally. Create it on first use so a missing secret fails one request.
 let realtime: ReturnType<typeof createRealtime> | undefined;
 function getRealtime() {
 	if (!realtime) {
 		const secret = process.env.NEON_REALTIME_SECRET;
-		if (!secret) throw new Error("Set NEON_REALTIME_SECRET as a function environment variable");
+		if (!secret) throw new ConfigError("Set NEON_REALTIME_SECRET in .env.local, then run neon deploy --env .env.local.");
 		const dbUrl = process.env.DATABASE_URL;
-		if (!dbUrl) throw new Error("DATABASE_URL is not set. Enable Postgres on this branch.");
+		if (!dbUrl) throw new ConfigError("DATABASE_URL isn't set. Run neon deploy.");
 		realtime = createRealtime({ secret, db: new URL(dbUrl).pathname.slice(1) });
 	}
 	return realtime;
@@ -105,11 +108,10 @@ function getRealtime() {
 
 let jwks: ReturnType<typeof createRemoteJWKSet> | undefined;
 
-// Verifies the Managed Better Auth JWT and stores the user id. Routes that need a signed-in user use it.
 const requireUser: MiddlewareHandler<{ Variables: { userId: string } }> = async (c, next) => {
 	const authUrl = process.env.NEON_AUTH_BASE_URL;
 	const jwksUrl = process.env.NEON_AUTH_JWKS_URL;
-	if (!authUrl || !jwksUrl) throw new Error("Managed Better Auth is not enabled on this branch");
+	if (!authUrl || !jwksUrl) throw new ConfigError("Managed Better Auth isn't set up. Set auth: true in neon.ts, then run neon deploy.");
 
 	const token = c.req.header("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
 	const unauthorized = () => c.json({ error: "Unauthorized" }, 401, { "www-authenticate": "Bearer" });
@@ -129,7 +131,6 @@ const requireUser: MiddlewareHandler<{ Variables: { userId: string } }> = async 
 	await next();
 };
 
-// Backend callers send the shared token. Neon Function URLs are public, so every write needs it.
 const requireSharedToken: MiddlewareHandler = async (c, next) => {
 	const expected = process.env.NOTIFY_FUNCTION_TOKEN ?? "";
 	if (expected.length < MIN_TOKEN_LENGTH) {
@@ -145,9 +146,15 @@ const requireSharedToken: MiddlewareHandler = async (c, next) => {
 };
 
 const app = new Hono<{ Variables: { userId: string } }>({
-	// Collapse "//" so a base URL copied with its trailing slash still matches.
 	getPath: (request) => new URL(request.url).pathname.replace(/\/{2,}/g, "/"),
 });
+
+app.use(
+	bodyLimit({
+		maxSize: MAX_REQUEST_BYTES,
+		onError: (c) => c.json({ error: `Send a body of at most ${MAX_REQUEST_BYTES} bytes` }, 413),
+	}),
+);
 
 app.get("/", (c) =>
 	c.json({
@@ -192,7 +199,6 @@ app.post(
 	async (c) => {
 		const { id } = c.req.valid("json");
 		await ensureTable();
-		// Only the owner's unread row changes. Realtime then drops it from the sealed query's result.
 		const { rows } = await getPool().query<{ txid: string }>(
 			`UPDATE notifications SET read_at = now()
 			 WHERE id = $1 AND user_id = $2 AND read_at IS NULL
@@ -204,17 +210,17 @@ app.post(
 	},
 );
 
-// Known paths with the wrong method get 405 and an Allow header, as before.
-app.all("/", (c) => c.body(null, 405, { Allow: "GET" }));
+app.all("/", (c) => c.json({ error: "Use GET" }, 405, { allow: "GET" }));
 for (const path of ["/notify", "/subscribe", "/mark-read"]) {
-	app.all(path, (c) => c.body(null, 405, { Allow: "POST" }));
+	app.all(path, (c) => c.json({ error: "Use POST" }, 405, { allow: "POST" }));
 }
 
 app.notFound((c) => c.json({ error: "Not found", routes: ROUTES }, 404));
 
-// Malformed JSON reaches here as an HTTPException. Everything else is a server error.
+// zValidator throws a 400 HTTPException for malformed JSON.
 app.onError((error, c) => {
 	if (error instanceof HTTPException && error.status === 400) return c.json({ error: NOT_OBJECT }, 400);
+	if (error instanceof ConfigError) return c.json({ error: error.message }, 503);
 	console.error("[show-live-notifications] request failed:", error);
 	return c.json({ error: "Could not complete the request" }, 502);
 });
