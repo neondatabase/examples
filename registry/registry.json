@@ -374,6 +374,14 @@
 			"description": "Verify HMAC-signed webhooks, store each delivery once in Postgres, process it after the response, and replay stored events.",
 			"path": "receive-webhooks/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "handle-form-submissions",
+			"provider": "Neon",
+			"title": "Store form submissions and notify Slack",
+			"description": "Validate contact or waitlist form posts, block honeypot and flood traffic, store each submission in Postgres, and post it to a Slack channel.",
+			"path": "handle-form-submissions/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
