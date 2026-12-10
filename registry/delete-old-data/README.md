@@ -1,6 +1,6 @@
 # Delete old rows on a schedule
 
-This Neon Function deletes rows older than a retention period on a schedule. It works through each table in batches, and each batch is one transaction. If you turn on archiving, each batch is written to a Neon Object Storage bucket as JSON Lines before it is deleted, so a batch that fails to archive is never deleted. It's built on [Hono](https://hono.dev), and it checks each schedule delivery with `parseTrigger` from `@neon/functions/hono`.
+This Neon Function runs on a schedule and deletes rows older than a retention period. It works through each table in batches of 1,000 rows, and each batch is one transaction. With archiving on, the function writes each batch to a Neon Object Storage bucket as JSON Lines before it deletes the rows. If the write fails, the function deletes nothing from that batch. The function uses [Hono](https://hono.dev), and it checks each schedule delivery with `parseTrigger` from `@neon/functions/hono`.
 
 ## Scaffold it
 
@@ -11,19 +11,19 @@ neon link
 neon functions new delete-old-data
 ```
 
-The CLI writes `functions/deleteolddata/index.ts`, declares the function in `neon.ts`, adds the environment variables to `.env.example`, and installs the template's dependencies.
+The CLI writes `functions/deleteolddata/index.ts` and declares the function in `neon.ts`. It also adds the environment variables to `.env.example` and installs the template's dependencies.
 
 ## Add the schedule and the bucket
 
-`neon functions new` adds the schedule and the `archives` bucket to `neon.ts`, from `functions/deleteolddata/index.neon.ts`. This one purges every night at 03:00 UTC. To change the time, edit `cron` in that file before you deploy.
+`neon functions new` copies the schedule and the `archives` bucket from `functions/deleteolddata/index.neon.ts` into `neon.ts`. The schedule purges every night at 03:00 UTC. To change the time, edit `cron` in that file before you deploy.
 
-The cron uses five fields in UTC. Each run deletes at most 100,000 rows per table. A bigger backlog continues on the next run.
+The cron has five fields and runs in UTC. Each run deletes at most 100,000 rows per table, and the next run continues with the rest.
 
-If you do not want archives, keep `ARCHIVE_BEFORE_DELETE` empty or set it to `false`. The bucket stays empty.
+If you don't want archives, leave `ARCHIVE_BEFORE_DELETE` empty or set it to `false`. The bucket then stays empty.
 
 ## Configure
 
-Add the values to `.env.local`, keeping the Neon values already there:
+Add the values to `.env.local`, and keep the Neon values already in the file:
 
 ```bash
 echo "PURGE_FUNCTION_TOKEN=$(openssl rand -hex 32)" >> .env.local
@@ -33,13 +33,13 @@ echo "ARCHIVE_BEFORE_DELETE=true" >> .env.local
 
 <EnvironmentVariables>
 
-- `PURGE_FUNCTION_TOKEN`: A random token of at least 32 characters, for example from `openssl rand -hex 32`, that callers send as `Authorization: Bearer <token>` to `POST /purge`. Neon Function URLs are public, so the function requires it.
-- `RETENTION_DAYS`: How many days of rows to keep. Rows older than this are deleted. A whole number from 1 to 3650. Defaults to 30 when empty.
-- `ARCHIVE_BEFORE_DELETE`: Set to `true` to write each batch to the `archives` bucket as JSON Lines before it is deleted. Leave empty or set to `false` to delete without archiving.
+- `PURGE_FUNCTION_TOKEN`: A random token of at least 32 characters, for example from `openssl rand -hex 32`. Callers send it as `Authorization: Bearer <token>` to `POST /purge`. Neon Function URLs are public, so the function requires the token.
+- `RETENTION_DAYS`: How many days of rows to keep. The function deletes rows older than this. A whole number from 1 to 3650. Defaults to 30 when empty.
+- `ARCHIVE_BEFORE_DELETE`: Set to `true` to write each batch to the `archives` bucket as JSON Lines before the function deletes it. Leave empty or set to `false` to delete without archiving.
 
 </EnvironmentVariables>
 
-The template purges the `sessions` table by its `created_at` column, which must be a `timestamptz`. The table is created like this for a quick test. Run the SQL with `psql` and the `DATABASE_URL` in `.env.local`, for example `source .env.local && psql "$DATABASE_URL"`.
+The template purges the `sessions` table by its `created_at` column, which must be a `timestamptz`. To create a `sessions` table for a test, open `psql` with the `DATABASE_URL` in `.env.local`, for example `source .env.local && psql "$DATABASE_URL"`, and run:
 
 ```sql
 create table sessions (
@@ -49,9 +49,9 @@ create table sessions (
 );
 ```
 
-To purge other tables, change `TARGETS` at the top of `functions/deleteolddata/index.ts`. Each target needs a table name and a timestamptz column, both written as plain lowercase identifiers.
+To purge other tables, change `TARGETS` at the top of `functions/deleteolddata/index.ts`. Each target needs a table name and a `timestamptz` column, both written as plain lowercase identifiers. A target can be a partitioned table.
 
-Deploy so the function, trigger, and bucket are live:
+Deploy the function, the trigger, and the bucket:
 
 ```bash
 neon deploy --env .env.local
@@ -63,7 +63,9 @@ neon deploy --env .env.local
 neon dev
 ```
 
-`neon dev` serves the function at `http://localhost:8787/`. `GET /` lists the targets and the retention setting. `neon dev` uses your branch's real database, so a purge you run locally deletes real rows. Try it on a [branch](https://neon.com/docs/introduction/branching) you can throw away. The request reads the token from `.env.local`, so load it into your shell first with `set -a; source .env.local; set +a`. Run a purge by hand with the token:
+`neon dev` serves the function at `http://localhost:8787/`. `GET /` lists the targets and the default retention. `neon dev` uses your branch's database, so a purge you run locally deletes real rows. Try it on a [branch](https://neon.com/docs/introduction/branching) you can throw away.
+
+The request below reads the token from `.env.local`, so load the file into your shell first with `set -a; source .env.local; set +a`. Run a purge with the token:
 
 ```bash
 curl -s -X POST http://localhost:8787/purge \
@@ -85,13 +87,13 @@ curl -s -X POST http://localhost:8787/purge \
 				"sessions/2f0c1b7e-.../0002.jsonl",
 				"sessions/2f0c1b7e-.../0003.jsonl"
 			],
-			"hasMore": false
+			"has_more": false
 		}
 	]
 }
 ```
 
-Each archive file holds up to 1,000 rows, one JSON object per line. `hasMore` is `true` when the run stopped at its batch limit. The next run continues the work.
+Each archive file holds up to 1,000 rows, one JSON object per line. `has_more` is `true` when the run stopped at its limit of 100,000 rows, and the next run continues.
 
 ## Routes
 
@@ -100,7 +102,20 @@ Each archive file holds up to 1,000 rows, one JSON object per line. `hasMore` is
 | `POST` | `/purge` | Neon trigger delivery, or Bearer `PURGE_FUNCTION_TOKEN` | Delete rows past the cutoff in batches, archiving each batch first when enabled |
 | `GET`  | `/`      | None                                                    | The targets, the default retention, and the route list                          |
 
-A request that carries the `x-neon-trigger-invocation-id` header is checked as a trigger delivery. Neon strips `X-Neon-*` headers from public requests, so a caller cannot send one to skip the token.
+The function treats a request with the `x-neon-trigger-invocation-id` header as a trigger delivery. Neon strips `X-Neon-*` headers from public requests, so a caller can't send that header to skip the token. A purge with the token ignores any body and always uses `RETENTION_DAYS`.
+
+## Errors
+
+Every error is JSON with an `error` message.
+
+| Status | When |
+| --- | --- |
+| `400` | A trigger delivery doesn't match the trigger format, or its `scheduled_at` isn't a date. |
+| `401` | The token is missing or wrong. A trigger delivery's `invocation_id` doesn't match its header. |
+| `404` | The path isn't `/` or `/purge`. |
+| `405` | The request used the wrong method. The `Allow` header names the right one. |
+| `502` | A batch failed, for example because the archive upload failed. The function rolled that batch back, so its rows are still in the table. Batches that finished earlier stay deleted. The logs have the cause. |
+| `503` | `PURGE_FUNCTION_TOKEN` is shorter than 32 characters, `RETENTION_DAYS` isn't a whole number from 1 to 3650, or a name in `TARGETS` isn't a plain lowercase identifier. Fix the value and run `neon deploy --env .env.local`. |
 
 ## Deploy
 
@@ -110,7 +125,7 @@ neon functions get deleteolddata
 neon triggers list
 ```
 
-The URL from `neon functions get` already ends in `/`, so add the route to it, for example `https://br-example-123456-deleteolddata.compute.c-1.us-east-2.aws.neon.tech/purge`.
+The URL from `neon functions get` ends in `/`, so append the route to it, for example `https://br-example-123456-deleteolddata.compute.c-1.us-east-2.aws.neon.tech/purge`.
 
 `neon triggers list` shows the next run in `Next Run At`. Each run appears in the logs as an `invoke begin` and `invoke end` pair:
 
@@ -118,7 +133,7 @@ The URL from `neon functions get` already ends in `/`, so add the route to it, f
 neon logs query --source function --service-name neon-function/deleteolddata
 ```
 
-Until Function Triggers is enabled for the project, `neon deploy` returns `404` with `function triggers not available for this project`. Deploy the function alone with `neon functions deploy deleteolddata --src functions/deleteolddata/index.ts`, then create the trigger with `neon triggers create` once Function Triggers is enabled.
+If Function Triggers isn't enabled for the project, `neon deploy` returns `404` with `function triggers not available for this project`. Deploy the function alone with `neon functions deploy deleteolddata --src functions/deleteolddata/index.ts`. Create the trigger with `neon triggers create` after Function Triggers is enabled.
 
 ## Ways to adapt it
 
@@ -130,7 +145,7 @@ Give your agent one of these prompts:
 
 ## Notes
 
-- Restoring from an archive means loading the JSON Lines back into the table. The archive keeps each row as it was, so the `id` values stay the same.
-- Archives stay in the bucket until you delete them. Add a lifecycle rule or a second scheduled job to remove old archive folders. The template does not remove them, because the retention for archives is a decision for your team.
-- This template deletes rows and does not replace Neon's backups or point-in-time restore. Use it to keep a table small, not as a backup.
-- A retry after a failure starts a new run id, so the archive files from the earlier attempt are kept and never overwritten.
+- To restore from an archive, load the JSON Lines back into the table. Each line is the row as it was, so the `id` values stay the same.
+- Archives stay in the bucket until you delete them. The template doesn't remove them, because your team decides how long to keep archives. To remove old archive folders, add a lifecycle rule or a second scheduled job.
+- This template deletes rows. It doesn't replace Neon's backups or point-in-time restore. Use it to keep a table small, not as a backup.
+- Neon retries a trigger delivery that gets an error response. Each attempt has a new run ID, so a retry writes new archive files and never overwrites earlier ones. If an upload succeeds and the commit then fails, the next run archives those rows again, so an archive can hold a row twice.

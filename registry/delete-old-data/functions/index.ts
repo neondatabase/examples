@@ -22,15 +22,7 @@ const MAX_BATCHES_PER_RUN = 100;
 const MIN_TOKEN_LENGTH = 32;
 const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
 
-// parseTrigger throws with these messages. The response bodies keep the codes they have always had.
-const TRIGGER_ERROR_CODES: Record<string, string> = {
-	"Missing x-neon-trigger-invocation-id header": "missing_header",
-	"Invalid trigger payload": "invalid_body",
-	"Invocation id mismatch": "invocation_id_mismatch",
-};
-
 const pool = new Pool({
-	// pg warns about sslmode=require on every connection; verify-full is what it does anyway.
 	connectionString: process.env.DATABASE_URL?.replace("sslmode=require", "sslmode=verify-full"),
 	max: 5,
 });
@@ -66,7 +58,6 @@ function checkTargets(): void {
 	}
 }
 
-// Writes the batch before its rows are deleted. If the write fails, the caller rolls back.
 async function archiveBatch(table: string, runId: string, batch: number, docs: unknown[]) {
 	const key = `${table}/${runId}/${String(batch).padStart(4, "0")}.jsonl`;
 	const body = docs.map((doc) => JSON.stringify(doc)).join("\n") + "\n";
@@ -90,12 +81,13 @@ async function purgeBatch(
 ): Promise<{ deleted: number; archivedKey: string | null }> {
 	await client.query("begin");
 	try {
-		// Delete by ctid so the statement works on tables without a primary key. SKIP LOCKED leaves
-		// rows that another transaction is changing for the next run.
+		// Delete by tableoid and ctid so the statement works on tables without a primary key. A ctid is
+		// unique only within one partition, so tableoid keeps a partitioned table from losing rows in
+		// other partitions. SKIP LOCKED leaves rows that another transaction is changing for the next run.
 		const { rows } = await client.query(
 			`delete from "${table}"
-			 where ctid in (
-			   select ctid from "${table}"
+			 where (tableoid, ctid) in (
+			   select tableoid, ctid from "${table}"
 			   where "${timeColumn}" < $1
 			   order by "${timeColumn}"
 			   limit $2
@@ -160,7 +152,7 @@ async function purgeAll(scheduledAt: Date | null) {
 			}
 		}
 
-		results.push({ table, deleted, archived, hasMore });
+		results.push({ table, deleted, archived, has_more: hasMore });
 	}
 
 	return {
@@ -172,7 +164,6 @@ async function purgeAll(scheduledAt: Date | null) {
 	};
 }
 
-// Checks the bearer token for routes that callers reach directly. Compares in constant time.
 function checkToken(c: Context): Response | null {
 	const expected = process.env.PURGE_FUNCTION_TOKEN ?? "";
 	if (expected.length < MIN_TOKEN_LENGTH) {
@@ -195,7 +186,6 @@ function checkToken(c: Context): Response | null {
 }
 
 const app = new Hono({
-	// Collapse "//" so a base URL copied with its trailing slash still matches.
 	getPath: (request) => new URL(request.url).pathname.replace(/\/{2,}/g, "/"),
 });
 
@@ -207,32 +197,29 @@ app.get("/", (c) =>
 		routes: ["POST /purge   delete old rows (schedule trigger, or Bearer token)"],
 	}),
 );
-app.all("/", (c) => c.json({ error: "Use GET" }, 405));
+app.all("/", (c) => c.json({ error: "Use GET" }, 405, { allow: "GET" }));
 
-// POST /purge runs from a schedule trigger, or by hand with the token. A request that carries the
-// x-neon-trigger-invocation-id header is a trigger delivery, and parseTrigger checks it. Neon strips
-// X-Neon-* headers from public requests, so a caller cannot send one to skip the token.
+// Neon strips X-Neon-* headers from public requests, so only a trigger delivery carries this header.
 app.post("/purge", async (c) => {
 	if (c.req.header("x-neon-trigger-invocation-id") !== undefined) {
 		const invocation = await parseTrigger(c);
-		return c.json(await purgeAll(new Date(invocation.data.scheduledAt)));
+		const scheduledAt = new Date(invocation.data.scheduledAt);
+		if (Number.isNaN(scheduledAt.getTime())) return c.json({ error: "Invalid trigger payload" }, 400);
+		return c.json(await purgeAll(scheduledAt));
 	}
 
 	const denied = checkToken(c);
 	if (denied) return denied;
 	return c.json(await purgeAll(null));
 });
-app.all("/purge", (c) => c.json({ error: "Use POST" }, 405));
+app.all("/purge", (c) => c.json({ error: "Use POST" }, 405, { allow: "POST" }));
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));
 
 app.onError((error, c) => {
-	if (error instanceof HTTPException) {
-		return c.json({ error: TRIGGER_ERROR_CODES[error.message] ?? error.message }, error.status);
-	}
+	if (error instanceof HTTPException) return c.json({ error: error.message }, error.status);
 	if (error instanceof ConfigError) return c.json({ error: error.message }, 503);
 	console.error("[delete-old-data] failed:", error);
-	// The batch that failed was rolled back, so its rows are still in the table.
 	return c.json({ error: "The purge stopped on an error. The batch that failed was not deleted" }, 502);
 });
 
