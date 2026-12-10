@@ -480,6 +480,14 @@
 			"description": "A storage trigger writes WebP thumbnails at set widths for each image uploaded to an Object Storage bucket, and records each thumbnail in Postgres.",
 			"path": "make-thumbnails/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "upload-user-avatar",
+			"provider": "Neon",
+			"title": "Upload profile photos as square avatars",
+			"description": "Let signed-in users upload a profile photo. A Managed Better Auth JWT gates the upload URL, and a storage trigger crops each new image to a square and saves its key on the user's row in Postgres.",
+			"path": "upload-user-avatar/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
