@@ -167,7 +167,7 @@ curl --fail-with-body -i "$FUNCTION_URL/v1/stream/streams/$CHANNEL_ID?offset=-1"
 
 Save `Stream-Next-Offset` and read with `?offset=<saved-offset>` to receive only new frames. Offsets are opaque strings. Read further pages until `Stream-Up-To-Date: true`. Event frames carry metadata such as `messageId` and `streamSeq`; fetch full message parts from `/v1/messages`, and upload or download binary attachments through `/v1/artifacts` and `/v1/artifacts/<artifactId>/content`.
 
-Follow future events in one terminal, then post another message from another:
+Follow future events in one terminal, then post another message with a new `idempotencyKey` (for example `msg-2`) from another:
 
 ```bash
 curl --fail-with-body -N "$FUNCTION_URL/v1/stream/streams/$CHANNEL_ID?offset=now&live=sse" \
