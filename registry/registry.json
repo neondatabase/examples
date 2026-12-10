@@ -422,6 +422,14 @@
 			"description": "On a schedule, delete rows older than a retention period from the tables you list, in batches, and optionally archive each batch to Object Storage first.",
 			"path": "delete-old-data/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "export-csv",
+			"provider": "Neon",
+			"title": "Export a user's rows as CSV",
+			"description": "Let a signed-in user download their own rows as CSV. Small exports come back directly, and large ones are written to Object Storage with a download link.",
+			"path": "export-csv/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
