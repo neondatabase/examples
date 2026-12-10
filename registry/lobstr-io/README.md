@@ -78,7 +78,15 @@ neon deploy --env .env.local
 neon functions get lobstrio
 ```
 
-`neon functions get` prints the function's public URL. Call it the same way as locally, with the bearer token.
+`neon functions get` prints the function's public URL. Call it the same way as locally, with the bearer token. The printed URL ends in `/`, so drop that slash before you add a route. The router doesn't match `//find-operations`:
+
+```bash
+FUNCTION_URL=https://<function-host>
+curl -s "$FUNCTION_URL/find-operations" \
+  -H "authorization: Bearer $LOBSTR_FUNCTION_TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"query":"hotels in Lisbon on booking.com"}'
+```
 
 ## Errors
 
