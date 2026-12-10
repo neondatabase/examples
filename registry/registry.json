@@ -498,6 +498,14 @@
 			"categories": ["community"],
 			"logo": "https://www.lobstr.io/favico.svg",
 			"website": "https://www.lobstr.io/"
+		},
+		{
+			"id": "message-layer",
+			"provider": "Neon",
+			"title": "Agent messaging with message-layer and Durable Streams",
+			"description": "Run a message-layer messaging and coordination API on Neon Functions with Lakebase Postgres, Object Storage, Realtime, and resumable Durable Streams replay.",
+			"path": "message-layer/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
