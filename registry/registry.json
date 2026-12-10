@@ -464,6 +464,14 @@
 			"description": "Resize an image from an Object Storage bucket to the width and height you ask for, cache the result in the bucket, and return it.",
 			"path": "resize-images/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "convert-images",
+			"provider": "Neon",
+			"title": "Convert uploads to WebP for faster pages",
+			"description": "A storage trigger converts each uploaded JPEG or PNG to WebP, saves it next to the original in an Object Storage bucket, and records both sizes in Postgres.",
+			"path": "convert-images/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
