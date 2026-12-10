@@ -1,6 +1,6 @@
 # Convert uploads to WebP for faster pages
 
-This Neon Function converts every JPEG or PNG that lands in an Object Storage bucket to WebP. A `storage_object_created` Function Trigger calls it after each upload, so your upload path does not change. The WebP file is saved next to the original, and the function records both sizes in Postgres. Your pages can then link to the smaller file. The function is built on [Hono](https://hono.dev) and Sharp.
+This Neon Function converts each JPEG or PNG uploaded to an Object Storage bucket to WebP. A `storage_object_created` Function Trigger calls it after each upload, so your upload code doesn't change. The function saves the WebP file next to the original and records both sizes in Postgres. Your pages can then link to the smaller file. The function uses [Hono](https://hono.dev) and Sharp.
 
 ## Scaffold it
 
@@ -13,15 +13,15 @@ neon link
 neon functions new convert-images
 ```
 
-The CLI writes `functions/convertimages/index.ts`, adds the function, the `images` bucket, and the `convert-uploads` trigger to `neon.ts`, and installs the template's dependencies.
+The CLI writes `functions/convertimages/index.ts` and installs the template's dependencies. It also adds the function, the `images` bucket, and the `convert-uploads` trigger to `neon.ts`.
 
-Sharp ships a compiled binary, so `externalPackages` copies its Linux build into the deploy instead of bundling it. The CLI doesn't copy this setting from the template, so add it to the `convertimages` entry in `neon.ts`:
+Sharp ships a compiled binary. `externalPackages` copies its Linux build into the deploy instead of bundling it. The CLI doesn't copy this setting from the template, so add it to the `convertimages` entry in `neon.ts`:
 
 ```ts
 externalPackages: ["sharp"],
 ```
 
-Set `prefix` on the trigger in `neon.ts`, for example `prefix: "photos/"`, to convert only one folder in the bucket. Trigger names must be unique on the branch.
+To convert only one folder in the bucket, set `prefix` on the trigger in `neon.ts`, for example `prefix: "photos/"`. Trigger names must be unique on the branch.
 
 Object Storage and Functions are available in `aws-us-east-2`, `aws-us-east-1`, `aws-eu-central-1`, and `aws-ap-southeast-1`. See [Object Storage](https://neon.com/docs/storage/overview) and [Function Triggers](https://neon.com/docs/compute/functions/triggers/overview).
 
@@ -31,7 +31,7 @@ Object Storage and Functions are available in `aws-us-east-2`, `aws-us-east-1`, 
 neon deploy --env .env.local
 ```
 
-The deploy creates the bucket and the trigger, uploads the function, and pulls `DATABASE_URL` and the `AWS_*` storage variables into `.env.local`. The function creates its table, `image_conversions`, the first time it runs, so you do not need a migration step.
+The deploy creates the bucket and the trigger and uploads the function. It then pulls `DATABASE_URL` and the `AWS_*` storage variables into `.env.local`. The function creates its `image_conversions` table the first time it runs, so you don't need a migration.
 
 ## Try it
 
@@ -41,20 +41,20 @@ Upload a JPEG:
 neon buckets object put images/photos/cat.jpg --file ./cat.jpg
 ```
 
-The trigger calls the function a few seconds later. The function's response goes to Neon, not to you, and the logs only show each call starting and ending, so check the result in the bucket and the table. List the folder to see the new `.webp` file:
+The trigger calls the function a few seconds later. The function's response goes to Neon, not to you, so check the bucket and the table for the result. List the folder to see the new `.webp` file:
 
 ```bash
 neon buckets object list images/photos/
 ```
 
-Then read the row the function wrote, with `psql` (install the PostgreSQL client if you don't have it) and the `DATABASE_URL` in `.env.local`:
+Then read the row the function wrote. This uses `psql` and the `DATABASE_URL` in `.env.local`:
 
 ```bash
 source .env.local
 psql "$DATABASE_URL" -c "SELECT key, original_content_type, original_bytes, webp_key, webp_bytes FROM image_conversions"
 ```
 
-The row's columns:
+The row has these columns:
 
 | Column | Contents |
 | --- | --- |
@@ -63,7 +63,7 @@ The row's columns:
 | `webp_key`, `webp_bytes` | The WebP copy, `photos/cat.jpg.webp`, and its size. |
 | `avif_key`, `avif_bytes` | The AVIF copy, or `null` when AVIF is off. |
 
-Uploading the same version again changes nothing, because the row already has the same ETag. A file that's skipped, such as one that isn't really a JPEG or PNG, gets no `.webp` file and no row. To see the reason for a skip, run the delivery against `neon dev`, as shown in [Run locally](#run-locally): the response includes it.
+If you upload the same file again, the function skips it, because the row already has its ETag. A skipped file gets no `.webp` file and no row. To see why a file was skipped, send the delivery to `neon dev`, as [Run locally](#run-locally) shows. The response includes the reason.
 
 ## Run locally
 
@@ -71,7 +71,9 @@ Uploading the same version again changes nothing, because the row already has th
 neon dev
 ```
 
-Uploads fire the deployed trigger, not `neon dev`, and if the deployed function handles an upload first, the local call reports it as already done. So upload under a folder the deployed trigger doesn't watch, or test before you deploy, then post the delivery that Neon would send to the URL `neon dev` prints (`http://localhost:8787` by default). `neon dev` forwards the `x-neon-trigger-invocation-id` header that the deployed proxy strips from outside callers:
+Uploads fire the deployed trigger, not `neon dev`. If the deployed function converts an upload first, the local call reports that the file is already converted. So upload under a folder the deployed trigger doesn't watch, or test before you deploy.
+
+Then post the delivery that Neon would send to the URL `neon dev` prints. The default is `http://localhost:8787`. The deployed function never sees an `x-neon-trigger-invocation-id` header from outside callers, but `neon dev` passes it through:
 
 ```bash
 neon buckets object put images/photos/cat.jpg --file ./cat.jpg
@@ -89,19 +91,38 @@ curl -X POST http://localhost:8787/object \
 | Route | Caller | Purpose |
 | --- | --- | --- |
 | `GET /` | Anyone | Returns the route list and the table name. |
-| `POST /object` | Neon trigger only | Converts the new object and records it in `image_conversions`. Requests without a matching `x-neon-trigger-invocation-id` header get `401`. |
+| `POST /object` | Neon trigger only | Converts the new object and records it in `image_conversions`. |
 
 </Operations>
 
-`POST /object` returns `200` with `"status": "skipped"` and a reason when the object is not a JPEG or PNG (checked against the file's real format, not its declared type), is empty, is larger than 20 MB or 50 megapixels, can't be read as an image, was deleted before the function read it, or already has a row with the same ETag. Skipped deliveries aren't retried. A storage or database failure returns `502`, which Neon retries.
+`POST /object` returns `200` with `"status": "skipped"` and a `reason` when it doesn't convert the object. That happens when the object:
+
+- isn't a JPEG or PNG. The function checks the file's real format, not its declared type.
+- is empty, larger than 20 MB, or larger than 50 megapixels.
+- can't be read as an image.
+- was deleted before the function read it.
+- already has a row with the same ETag.
+- is in another bucket, ends in `.webp` or `.avif`, or is the output of an image template.
+
+Neon doesn't retry a `200`, so a skipped file isn't retried.
+
+## Errors
+
+| Status | When |
+| --- | --- |
+| `400` | The trigger payload is invalid, or the trigger isn't a `storage_object_created` trigger. |
+| `401` | The `x-neon-trigger-invocation-id` header is missing or doesn't match the payload's `invocation_id`. |
+| `404` | The path isn't a route. The body lists the routes. |
+| `405` | The method isn't allowed on `/` or `/object`. The `Allow` header names the method to use. |
+| `502` | Object Storage or Postgres failed. Neon retries the delivery. |
 
 ## Notes
 
-- The function converts only `images` bucket objects. Change `BUCKET` in `functions/convertimages/index.ts` to use another bucket, and change the trigger to match.
-- The WebP name is the original key with `.webp` added, so `photo.jpg` and `photo.png` in the same folder produce different files.
-- Turn on AVIF by setting `CONVERT_AVIF` to `true` in `functions/convertimages/index.ts`. Both sizes are recorded when it is on. AVIF encoding takes several times the memory of WebP, so images over 12 megapixels (`MAX_AVIF_PIXELS`) get WebP only.
-- Images over 50 megapixels (`MAX_INPUT_PIXELS`) are skipped before they're decoded, so a small file that claims huge dimensions can't exhaust the function's memory.
-- Objects whose key ends in `.webp` or `.avif` are skipped, so the function doesn't convert its own output, whatever content type they were uploaded with. So are keys under `resized/`, `thumbnails/`, and `processed-avatars/`, the outputs of the other image templates. If you use this template with `make-thumbnails` in the same bucket, give each trigger its own `prefix`, such as `photos/`, so neither processes the other's files.
+- The function converts only objects in the `images` bucket. To use another bucket, change `BUCKET` in `functions/convertimages/index.ts` and change the trigger to match.
+- The WebP name is the original key with `.webp` added. So `photo.jpg` and `photo.png` in the same folder produce different files.
+- To turn on AVIF, set `CONVERT_AVIF` to `true` in `functions/convertimages/index.ts`. The row then records both sizes. AVIF encoding takes several times the memory of WebP, so images over 12 megapixels get WebP only. `MAX_AVIF_PIXELS` sets that limit.
+- The function skips images over 50 megapixels before it decodes them, so a small file that claims huge dimensions can't exhaust the function's memory. `MAX_INPUT_PIXELS` sets that limit.
+- The function skips keys that end in `.webp` or `.avif`, whatever their content type, so it doesn't convert its own output. It also skips keys under `resized/`, `thumbnails/`, and `processed-avatars/`, where the other image templates write. If you use this template with `make-thumbnails` in the same bucket, give each trigger its own `prefix`, such as `photos/`, so neither processes the other's files.
 
 ## Ways to adapt it
 

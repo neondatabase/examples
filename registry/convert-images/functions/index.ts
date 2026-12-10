@@ -22,6 +22,7 @@ const MAX_KEY_LENGTH = 1_024;
 // Outputs of this and the other image templates. Converting them would create copies of copies.
 const SKIP_PREFIXES = ["resized/", "thumbnails/", "processed-avatars/"];
 const SKIP_EXTENSIONS = new Set(["webp", "avif"]);
+const DELETED = "The object was deleted before it could be read.";
 
 // Don't keep decoded images in memory between deliveries.
 sharp.cache(false);
@@ -54,6 +55,7 @@ let schemaReady: Promise<void> | undefined;
 function createSchema(): Promise<void> {
 	return pool
 		.query(`
+			SELECT pg_advisory_xact_lock(hashtext('convert-images:schema'));
 			CREATE TABLE IF NOT EXISTS image_conversions (
 				bucket text NOT NULL,
 				key text NOT NULL,
@@ -71,7 +73,6 @@ function createSchema(): Promise<void> {
 		.then(() => undefined);
 }
 
-// Memoized so concurrent deliveries share one CREATE; a failure resets it so the next delivery retries.
 function ensureSchema(): Promise<void> {
 	if (!schemaReady) {
 		schemaReady = createSchema().catch((error: unknown) => {
@@ -100,21 +101,20 @@ function skipped(bucket: string, key: string, reason: string) {
 
 async function convertObject(bucket: string, key: string) {
 	if (bucket !== BUCKET) return skipped(bucket, key, `Only the ${BUCKET} bucket is converted.`);
-
-	let head;
-	try {
-		head = await getS3().send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
-	} catch (error) {
-		if (isNotFound(error)) return skipped(bucket, key, "The object was deleted before it could be read.");
-		throw error;
-	}
-
 	if (SKIP_PREFIXES.some((prefix) => key.startsWith(prefix))) {
 		return skipped(bucket, key, "The object is the output of an image template.");
 	}
 	const extension = key.split(".").pop()?.toLowerCase() ?? "";
 	if (SKIP_EXTENSIONS.has(extension)) return skipped(bucket, key, "The object is already WebP or AVIF.");
 	if (Buffer.byteLength(`${key}.webp`) > MAX_KEY_LENGTH) return skipped(bucket, key, "The key is too long for an output key.");
+
+	let head;
+	try {
+		head = await getS3().send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+	} catch (error) {
+		if (isNotFound(error)) return skipped(bucket, key, DELETED);
+		throw error;
+	}
 
 	const mediaType = mediaTypeOf(key, head.ContentType);
 	if (!mediaType) return skipped(bucket, key, "The object is not a JPEG or PNG image.");
@@ -130,7 +130,13 @@ async function convertObject(bucket: string, key: string) {
 	const existing = await pool.query("SELECT 1 FROM image_conversions WHERE bucket = $1 AND key = $2 AND etag = $3", [bucket, key, etag]);
 	if ((existing.rowCount ?? 0) > 0) return skipped(bucket, key, "This version of the object is already converted.");
 
-	const object = await getS3().send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+	let object;
+	try {
+		object = await getS3().send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+	} catch (error) {
+		if (isNotFound(error)) return skipped(bucket, key, DELETED);
+		throw error;
+	}
 	if (!object.Body) throw new Error(`Object Storage returned no body for ${bucket}/${key}`);
 	const original = await object.Body.transformToByteArray();
 
@@ -142,7 +148,6 @@ async function convertObject(bucket: string, key: string) {
 	try {
 		const image = sharp(original, { failOn: "error", limitInputPixels: MAX_INPUT_PIXELS }).rotate();
 		const { width = 0, height = 0, format } = await image.metadata();
-		// Check the real format, not the content type the uploader declared.
 		if (format !== "jpeg" && format !== "png") return skipped(bucket, key, "The object is not really a JPEG or PNG image.");
 		actualType = `image/${format}`;
 		webp = await image.clone().webp({ quality: WEBP_QUALITY }).toBuffer();
@@ -190,13 +195,11 @@ async function convertObject(bucket: string, key: string) {
 }
 
 const app = new Hono({
-	// Collapse "//" so a base URL copied with its trailing slash still matches.
 	getPath: (request) => new URL(request.url).pathname.replace(/\/{2,}/g, "/"),
 });
 
 app.get("/", (c) => c.json({ name: "Convert uploads to WebP", table: "image_conversions", routes: ROUTES }));
 
-// Function Trigger deliveries. parseTriggerDelivery checks the invocation header and body.
 app.post("/object", async (c) => {
 	const parsed = await parseTriggerDelivery(c.req.raw);
 	if (!parsed.ok) return c.json({ error: parsed.error }, parsed.error === "invalid_body" ? 400 : 401);
@@ -210,8 +213,8 @@ app.post("/object", async (c) => {
 	return c.json(await convertObject(bucketName, objectKey));
 });
 
-app.all("/", (c) => c.body(null, 405, { Allow: "GET" }));
-app.all("/object", (c) => c.body(null, 405, { Allow: "POST" }));
+app.all("/", (c) => c.json({ error: "Use GET" }, 405, { allow: "GET" }));
+app.all("/object", (c) => c.json({ error: "Use POST" }, 405, { allow: "POST" }));
 
 app.notFound((c) => c.json({ error: "Not found", routes: ROUTES }, 404));
 
