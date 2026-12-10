@@ -1,6 +1,6 @@
 # Rewrite, proofread, and translate text with AI
 
-This Neon Function gives your editor buttons for rewriting, proofreading, shortening, simplifying, translating, and summarizing text. Each button calls one route, which sends a focused prompt through [Neon AI Gateway](https://neon.com/docs/ai-gateway/overview) and streams the result back as plain text. Every action route requires a [Managed Better Auth](https://neon.com/docs/auth/overview) JWT, and each user gets a daily request limit, so AI Gateway spending stays bounded even when anyone can sign up. It's built on [Hono](https://hono.dev), zod, and the [AI SDK](https://ai-sdk.dev) with `@neon/ai-sdk-provider`.
+This Neon Function gives your editor buttons for rewriting, proofreading, shortening, simplifying, translating, and summarizing text. Each button calls one route. The route sends its prompt through [Neon AI Gateway](https://neon.com/docs/ai-gateway/overview) and streams the result back as plain text. Every action route requires a [Managed Better Auth](https://neon.com/docs/auth/overview) JWT, and each user has a daily request limit. That caps your AI Gateway spend per account, even with open sign-up. It uses [Hono](https://hono.dev), zod, and the [AI SDK](https://ai-sdk.dev) with `@neon/ai-sdk-provider`.
 
 ## Scaffold it
 
@@ -13,7 +13,7 @@ neon link
 neon functions new improve-text
 ```
 
-The CLI writes `functions/improvetext/index.ts`, declares the function in `neon.ts`, and turns on Managed Better Auth and AI Gateway there (`auth: true` and `aiGateway: true`). AI Gateway requires prepaid credits and a project in a supported region. See the [AI Gateway quickstart](https://neon.com/docs/ai-gateway/get-started) and [prepaid credits](https://neon.com/docs/ai-gateway/prepaid-credits).
+The CLI writes `functions/improvetext/index.ts` and declares the function in `neon.ts`. It also sets `auth: true` and `aiGateway: true` in `neon.ts`, which turn on Managed Better Auth and AI Gateway. AI Gateway requires prepaid credits and a project in a supported region. See the [AI Gateway quickstart](https://neon.com/docs/ai-gateway/get-started) and [prepaid credits](https://neon.com/docs/ai-gateway/prepaid-credits).
 
 Deploy once so Neon provisions the gateway and injects `NEON_AI_GATEWAY_BASE_URL`, `NEON_AI_GATEWAY_TOKEN`, `NEON_AUTH_BASE_URL`, and `NEON_AUTH_JWKS_URL`:
 
@@ -81,9 +81,9 @@ Great news, your order has shipped! You should receive it in 3-5 business days. 
 
 ## Limits
 
-Each user can make 50 action requests a day (UTC), counted in an `ai_usage` table in the branch's Postgres database, and each reply is capped at 4,000 output tokens. A request counts once it passes validation, before the model is called, so one that AI Gateway fails still counts. Change `DAILY_REQUESTS_PER_USER` and `MAX_OUTPUT_TOKENS` at the top of the module.
+Each user can make 50 action requests per UTC day. The function counts them in an `ai_usage` table in the branch's Postgres database. Each reply is capped at 4,000 output tokens. A request counts once it passes validation and before the function calls the model, so a request that AI Gateway fails still counts. Change `DAILY_REQUESTS_PER_USER` and `MAX_OUTPUT_TOKENS` at the top of the module.
 
-Sign-up is open by default and doesn't require a verified email, so the daily limit applies per account, and someone can create many accounts. To make that harder, require verification with `neon neon-auth config email-password update --require-email-verification`, or turn off public sign-up with `--disable-sign-up` if you invite users.
+Sign-up is open by default and doesn't require a verified email. The daily limit applies per account, and one person can create many accounts. To make that harder, require verification with `neon neon-auth config email-password update --require-email-verification`. If you invite users instead, turn off public sign-up with `--disable-sign-up`.
 
 ## Errors
 
@@ -102,11 +102,11 @@ If AI Gateway fails, the stream ends early and the error appears in the function
 
 ## Prompts
 
-Every route's prompt lives in the `PROMPTS` object at the top of `functions/improvetext/index.ts`. Edit a prompt there, then run `neon deploy` to update the function. The `MODEL` constant near the top of the file selects the chat model from the [AI Gateway catalog](https://neon.com/docs/ai-gateway/overview#available-models).
+Every route's prompt is in the `PROMPTS` object at the top of `functions/improvetext/index.ts`. Edit a prompt there, then run `neon deploy` to update the function. The `MODEL` constant near the top of the file selects the chat model from the [AI Gateway catalog](https://neon.com/docs/ai-gateway/overview#available-models).
 
 ## Prompt injection
 
-The caller's text goes to the model as the user message, so text that says "ignore your instructions" can change the reply. That only affects the caller's own result: these routes don't use tools, stored data, or other users' content. If you add any of those, treat the text as untrusted.
+The caller's text goes to the model as the user message, so text that says "ignore your instructions" can change the reply. That only changes the caller's own result, because these routes don't use tools, stored data, or other users' content. If you add any of those, treat the text as untrusted.
 
 ## Ways to adapt it
 
