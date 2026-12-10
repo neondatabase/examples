@@ -398,6 +398,14 @@
 			"description": "Allow or reject each Managed Better Auth sign-up by email domain, with an allowed-domain list and a blocklist of disposable email providers, before the user is created.",
 			"path": "screen-signups/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "send-daily-report",
+			"provider": "Neon",
+			"title": "Send a daily database report to Slack or email",
+			"description": "On a schedule, run read-only SQL over the last 24 hours and send a summary to Slack or by email with Resend.",
+			"path": "send-daily-report/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
