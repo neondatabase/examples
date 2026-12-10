@@ -3,7 +3,7 @@ import { attachDatabasePool } from "@neon/functions";
 import { parseTriggerDelivery } from "@neon/functions/triggers";
 import { Hono } from "hono";
 import { Pool } from "pg";
-import sharp from "sharp";
+import sharp, { type OutputInfo } from "sharp";
 
 // The part to change: the bucket, the thumbnail widths, and the output quality.
 const BUCKET = "images";
@@ -27,6 +27,7 @@ const MAX_KEY_LENGTH = 1_024;
 const SKIP_PREFIXES = ["resized/", "processed-avatars/"];
 const CONVERTED_COPY = /\.(jpe?g|png)\.(webp|avif)$/i;
 const REAL_FORMATS = new Set(["jpeg", "png", "gif", "webp"]);
+const DELETED = "The object was deleted before it could be read.";
 
 // Don't keep decoded images in memory between deliveries.
 sharp.cache(false);
@@ -59,6 +60,7 @@ let schemaReady: Promise<void> | undefined;
 function createSchema(): Promise<void> {
 	return pool
 		.query(`
+			SELECT pg_advisory_xact_lock(hashtext('make-thumbnails:schema'));
 			CREATE TABLE IF NOT EXISTS image_thumbnails (
 				bucket text NOT NULL,
 				key text NOT NULL,
@@ -75,7 +77,6 @@ function createSchema(): Promise<void> {
 		.then(() => undefined);
 }
 
-// Memoized so concurrent deliveries share one CREATE; a failure resets it so the next delivery retries.
 function ensureSchema(): Promise<void> {
 	if (!schemaReady) {
 		schemaReady = createSchema().catch((error: unknown) => {
@@ -115,7 +116,7 @@ async function makeThumbnails(bucket: string, key: string) {
 	try {
 		head = await getS3().send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
 	} catch (error) {
-		if (isNotFound(error)) return skipped(bucket, key, "The object was deleted before it could be read.");
+		if (isNotFound(error)) return skipped(bucket, key, DELETED);
 		throw error;
 	}
 
@@ -134,16 +135,20 @@ async function makeThumbnails(bucket: string, key: string) {
 	const pending = THUMBNAIL_WIDTHS.filter((width) => !done.has(width));
 	if (pending.length === 0) return skipped(bucket, key, "This version of the object already has thumbnails.");
 
-	const object = await getS3().send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+	let object;
+	try {
+		object = await getS3().send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+	} catch (error) {
+		if (isNotFound(error)) return skipped(bucket, key, DELETED);
+		throw error;
+	}
 	if (!object.Body) throw new Error(`Object Storage returned no body for ${bucket}/${key}`);
 	const original = await object.Body.transformToByteArray();
 
-	// Decode once and resize a clone for each width. A file Sharp can't read, or one over the pixel
-	// limit, is skipped with 200 so the trigger doesn't retry it.
+	// A file Sharp can't read, or one over the pixel limit, is skipped with 200 so the trigger doesn't retry it.
 	const source = sharp(original, { failOn: "error", limitInputPixels: MAX_INPUT_PIXELS }).rotate();
-	const rendered: { width: number; data: Buffer; info: sharp.OutputInfo }[] = [];
+	const rendered: { width: number; data: Buffer; info: OutputInfo }[] = [];
 	try {
-		// Check the real format, not the content type the uploader declared.
 		const { format } = await source.metadata();
 		if (!format || !REAL_FORMATS.has(format)) {
 			return skipped(bucket, key, "The object is not really a JPEG, PNG, GIF, or WebP image.");
@@ -195,13 +200,11 @@ async function makeThumbnails(bucket: string, key: string) {
 }
 
 const app = new Hono({
-	// Collapse "//" so a base URL copied with its trailing slash still matches.
 	getPath: (request) => new URL(request.url).pathname.replace(/\/{2,}/g, "/"),
 });
 
 app.get("/", (c) => c.json({ name: "Make thumbnails for uploaded images", table: "image_thumbnails", routes: ROUTES }));
 
-// Function Trigger deliveries. parseTriggerDelivery checks the invocation header and body.
 app.post("/object", async (c) => {
 	const parsed = await parseTriggerDelivery(c.req.raw);
 	if (!parsed.ok) return c.json({ error: parsed.error }, parsed.error === "invalid_body" ? 400 : 401);
@@ -215,8 +218,8 @@ app.post("/object", async (c) => {
 	return c.json(await makeThumbnails(bucketName, objectKey));
 });
 
-app.all("/", (c) => c.body(null, 405, { Allow: "GET" }));
-app.all("/object", (c) => c.body(null, 405, { Allow: "POST" }));
+app.all("/", (c) => c.json({ error: "Use GET" }, 405, { allow: "GET" }));
+app.all("/object", (c) => c.json({ error: "Use POST" }, 405, { allow: "POST" }));
 
 app.notFound((c) => c.json({ error: "Not found", routes: ROUTES }, 404));
 
