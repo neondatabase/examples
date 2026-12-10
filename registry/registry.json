@@ -414,6 +414,14 @@
 			"description": "On a schedule, roll the previous day's orders into a daily_stats table with an idempotent upsert, and serve date ranges from that table.",
 			"path": "aggregate-daily-stats/template.json",
 			"categories": ["observability", "api"]
+		},
+		{
+			"id": "delete-old-data",
+			"provider": "Neon",
+			"title": "Delete old rows on a schedule",
+			"description": "On a schedule, delete rows older than a retention period from the tables you list, in batches, and optionally archive each batch to Object Storage first.",
+			"path": "delete-old-data/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
