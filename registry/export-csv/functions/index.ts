@@ -10,7 +10,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { attachDatabasePool } from "@neon/functions";
 import { Hono, type MiddlewareHandler } from "hono";
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 
 // The table to export. USER_COLUMN holds the Neon Auth user id, which is the JWT sub claim.
 // Every query filters on it, so a user only ever reads their own rows.
@@ -34,29 +34,40 @@ const DAILY_EXPORTS_PER_USER = 20;
 const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
 
 const pool = new Pool({
-	// pg warns about sslmode=require on every connection; verify-full is what it does anyway.
 	connectionString: process.env.DATABASE_URL?.replace("sslmode=require", "sslmode=verify-full"),
 	max: 5,
 });
 attachDatabasePool(pool);
 
-let usageTable: Promise<unknown> | undefined;
-
-// Counts one export against the caller's daily limit. Returns false once it's used up.
-async function useDailyLimit(userId: string): Promise<boolean> {
-	usageTable ??= pool
-		.query(
+async function createUsageTable(): Promise<void> {
+	const client = await pool.connect();
+	try {
+		await client.query("BEGIN");
+		await client.query("SELECT pg_advisory_xact_lock(hashtext('export-csv:schema'))");
+		await client.query(
 			`CREATE TABLE IF NOT EXISTS export_usage (
 				user_id text NOT NULL,
 				day date NOT NULL DEFAULT current_date,
 				requests integer NOT NULL,
 				PRIMARY KEY (user_id, day)
 			)`,
-		)
-		.catch((error) => {
-			usageTable = undefined;
-			throw error;
-		});
+		);
+		await client.query("COMMIT");
+	} catch (error) {
+		await client.query("ROLLBACK").catch(() => undefined);
+		throw error;
+	} finally {
+		client.release();
+	}
+}
+
+let usageTable: Promise<void> | undefined;
+
+async function useDailyLimit(userId: string): Promise<boolean> {
+	usageTable ??= createUsageTable().catch((error) => {
+		usageTable = undefined;
+		throw error;
+	});
 	await usageTable;
 	const { rows } = await pool.query<{ requests: number }>(
 		`INSERT INTO export_usage (user_id, day, requests) VALUES ($1, current_date, 1)
@@ -78,8 +89,6 @@ function getS3(): S3Client {
 	return s3;
 }
 
-// Reads the injected Neon Auth variables when a request needs them, so GET / works before auth is
-// enabled. Returns null when the variables are missing.
 function authConfig(): { issuer: string; jwksUrl: string } | null {
 	const base = process.env.NEON_AUTH_BASE_URL;
 	const jwksUrl = process.env.NEON_AUTH_JWKS_URL;
@@ -87,8 +96,6 @@ function authConfig(): { issuer: string; jwksUrl: string } | null {
 	return { issuer: new URL(base).origin, jwksUrl };
 }
 
-// Verifies the Managed Better Auth JWT and returns the user id, or null when the token is missing
-// or invalid.
 async function userIdFrom(authorization: string | undefined): Promise<string | null> {
 	const token = /^Bearer\s+(.+)$/i.exec(authorization ?? "")?.[1]?.trim();
 	const config = authConfig();
@@ -112,11 +119,10 @@ async function userIdFrom(authorization: string | undefined): Promise<string | n
 
 type Env = { Variables: { userId: string } };
 
-// Runs before the export on /export. A request without a valid token never reaches the daily limit.
 const requireUser: MiddlewareHandler<Env> = async (c, next) => {
 	if (!authConfig()) {
 		return c.json(
-			{ error: "Managed Better Auth is not enabled on this branch. Set auth: true in neon.ts, then deploy" },
+			{ error: "Managed Better Auth isn't set up. Set auth: true in neon.ts, then run neon deploy." },
 			503,
 		);
 	}
@@ -137,8 +143,8 @@ function quoteIdentifier(name: string): string {
 	return `"${name}"`;
 }
 
-// Quotes a cell when it needs quotes. Text that starts with a formula character gets a leading
-// apostrophe, so spreadsheet programs show it as text instead of running it.
+// Text that starts with a formula character gets a leading apostrophe, so spreadsheet programs
+// show it as text instead of running it.
 function csvCell(value: unknown): string {
 	if (value === null || value === undefined) return "";
 	let text = value instanceof Date ? value.toISOString() : String(value);
@@ -152,18 +158,17 @@ function csvLines(rows: Record<string, unknown>[]): string {
 
 const HEADER = COLUMNS.join(",") + "\n";
 
-async function countRows(userId: string): Promise<number> {
-	const { rows } = await pool.query(
+async function countRows(client: PoolClient, userId: string): Promise<number> {
+	const { rows } = await client.query(
 		`select count(*)::int as total from ${quoteIdentifier(TABLE)} where ${quoteIdentifier(USER_COLUMN)} = $1`,
 		[userId],
 	);
 	return Number(rows[0]?.total ?? 0);
 }
 
-// Keyset pages keep memory flat, and each page is one read-only statement.
-async function fetchPage(userId: string, afterKey: unknown, limit: number) {
+async function fetchPage(client: PoolClient, userId: string, afterKey: unknown, limit: number) {
 	const columns = COLUMNS.map(quoteIdentifier).join(", ");
-	const { rows } = await pool.query(
+	const { rows } = await client.query(
 		`select ${columns} from ${quoteIdentifier(TABLE)}
 		 where ${quoteIdentifier(USER_COLUMN)} = $1
 		   and ($2::bigint is null or ${quoteIdentifier(KEY_COLUMN)} > $2::bigint)
@@ -174,13 +179,13 @@ async function fetchPage(userId: string, afterKey: unknown, limit: number) {
 	return rows as Record<string, unknown>[];
 }
 
-async function buildCsv(userId: string, total: number): Promise<string> {
+async function buildCsv(client: PoolClient, userId: string, total: number): Promise<string> {
 	const parts: string[] = [HEADER];
 	let afterKey: unknown = null;
 	let fetched = 0;
 
 	while (fetched < total) {
-		const page = await fetchPage(userId, afterKey, PAGE_SIZE);
+		const page = await fetchPage(client, userId, afterKey, PAGE_SIZE);
 		if (page.length === 0) break;
 		parts.push(csvLines(page));
 		fetched += page.length;
@@ -190,7 +195,6 @@ async function buildCsv(userId: string, total: number): Promise<string> {
 	return parts.join("");
 }
 
-// Deletes the user's earlier exports whose links have expired, so files don't pile up.
 async function deleteExpiredExports(prefix: string): Promise<void> {
 	const cutoff = Date.now() - LINK_TTL_SECONDS * 1000;
 	const { Contents } = await getS3().send(new ListObjectsV2Command({ Bucket: BUCKET, Prefix: prefix }));
@@ -202,7 +206,6 @@ async function deleteExpiredExports(prefix: string): Promise<void> {
 	}
 }
 
-// Writes the export under the user's own prefix, then returns a link that expires.
 async function uploadExport(userId: string, csv: string) {
 	const safeUser = userId.replace(/[^A-Za-z0-9_-]/g, "");
 	const key = `${safeUser}/${randomUUID()}.csv`;
@@ -230,7 +233,6 @@ async function uploadExport(userId: string, csv: string) {
 }
 
 const app = new Hono<Env>({
-	// Collapse "//" so a base URL copied with its trailing slash still matches.
 	getPath: (request) => new URL(request.url).pathname.replace(/\/{2,}/g, "/"),
 });
 
@@ -243,7 +245,7 @@ app.get("/", (c) =>
 		routes: ["GET /export   the signed-in user's rows as CSV (Bearer token)"],
 	}),
 );
-app.all("/", (c) => c.json({ error: "Use GET" }, 405));
+app.all("/", (c) => c.json({ error: "Use GET" }, 405, { allow: "GET" }));
 
 app.get("/export", requireUser, async (c) => {
 	const userId = c.get("userId");
@@ -252,12 +254,25 @@ app.get("/export", requireUser, async (c) => {
 		return c.json({ error: `Daily limit of ${DAILY_EXPORTS_PER_USER} exports reached. Try again tomorrow.` }, 429);
 	}
 
-	const total = await countRows(userId);
-	if (total > MAX_EXPORT_ROWS) {
-		return c.json({ error: `This export has ${total} rows, more than the ${MAX_EXPORT_ROWS} limit` }, 413);
+	// One repeatable-read snapshot, so the count and every page see the same rows.
+	const client = await pool.connect();
+	let total: number;
+	let csv: string;
+	try {
+		await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+		total = await countRows(client, userId);
+		if (total > MAX_EXPORT_ROWS) {
+			await client.query("ROLLBACK");
+			return c.json({ error: `This export has ${total} rows, more than the ${MAX_EXPORT_ROWS} limit` }, 413);
+		}
+		csv = await buildCsv(client, userId, total);
+		await client.query("COMMIT");
+	} catch (error) {
+		await client.query("ROLLBACK").catch(() => undefined);
+		throw error;
+	} finally {
+		client.release();
 	}
-
-	const csv = await buildCsv(userId, total);
 
 	if (total <= INLINE_MAX_ROWS) {
 		return c.body(csv, 200, {
@@ -274,7 +289,7 @@ app.get("/export", requireUser, async (c) => {
 		return c.json({ error: "Could not write the export to storage" }, 502);
 	}
 });
-app.all("/export", (c) => c.json({ error: "Use GET" }, 405));
+app.all("/export", (c) => c.json({ error: "Use GET" }, 405, { allow: "GET" }));
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));
 

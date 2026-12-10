@@ -1,6 +1,6 @@
 # Export a user's rows as CSV
 
-This Neon Function lets a signed-in user download their own rows as CSV. It checks a Managed Better Auth JWT, filters every query on that user's id, and returns the file. Small exports come back in the response. Large exports are written to a Neon Object Storage bucket, and the response is a link that expires after an hour. It's built on [Hono](https://hono.dev), with the token check in a Hono middleware.
+This Neon Function lets a signed-in user download their own rows as CSV. It checks a Managed Better Auth JWT and filters every query on that user's ID. Small exports come back in the response. The function writes large exports to a Neon Object Storage bucket and returns a link that expires after an hour. It uses [Hono](https://hono.dev), and a Hono middleware checks the token.
 
 ## Scaffold it
 
@@ -11,15 +11,15 @@ neon link
 neon functions new export-csv
 ```
 
-The CLI writes `functions/exportcsv/index.ts`, declares the function in `neon.ts`, adds Auth and the bucket from `functions/exportcsv/index.neon.ts`, and installs the template's dependencies.
+The CLI writes `functions/exportcsv/index.ts` and declares the function in `neon.ts`. It also installs the template's dependencies.
 
 ## Turn on Auth and add the bucket
 
-`neon functions new` turns on Managed Better Auth and adds the `exports` bucket to `neon.ts`, from `functions/exportcsv/index.neon.ts`. Deploy creates both.
+`neon functions new` copies `auth: true` and the `exports` bucket from `functions/exportcsv/index.neon.ts` into `neon.ts`. `neon deploy` creates both.
 
-Neon injects `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL` into the function when Auth is on. The function reads them to check tokens, so you do not set them yourself.
+Once Auth is on, Neon injects `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL` into the function. The function reads them to check tokens, so you don't set them yourself.
 
-Create the table the template reads, for example with `psql` and the `DATABASE_URL` in `.env.local`. `user_id` holds the Neon Auth user id, which is the `sub` claim in the token. Until the table exists, `/export` returns `503`:
+Create the table the template reads. Open `psql` with the `DATABASE_URL` in `.env.local`, for example `source .env.local && psql "$DATABASE_URL"`, and run the SQL below. `user_id` holds the Neon Auth user ID, which is the `sub` claim in the token. Until the table exists, `/export` returns `503`.
 
 ```sql
 create table orders (
@@ -31,7 +31,7 @@ create table orders (
 );
 ```
 
-If your table differs, change `TABLE`, `USER_COLUMN`, `KEY_COLUMN`, and `COLUMNS` at the top of `functions/exportcsv/index.ts`. `KEY_COLUMN` must be an integer column, because the template pages through the table with it.
+If your table differs, change `TABLE`, `USER_COLUMN`, `KEY_COLUMN`, and `COLUMNS` at the top of `functions/exportcsv/index.ts`. `KEY_COLUMN` must be an integer column, because the function reads the table in pages ordered by it.
 
 Deploy the function, the bucket, and Auth:
 
@@ -46,7 +46,9 @@ neon functions get exportcsv
 neon dev
 ```
 
-`neon dev` serves the function at `http://localhost:8787/`. `GET /` reports whether Auth is enabled. The export route needs a token from a signed-in user. In your app, get it from the user's session. To test from the terminal, trust a local origin, sign up a test user, and exchange the session cookie for a token:
+`neon dev` serves the function at `http://localhost:8787/`. `GET /` reports whether Auth is enabled. After `neon deploy` has turned on Auth, `neon dev` supplies the Auth variables from your branch.
+
+The export route needs a token from a signed-in user. In your app, get the token from the user's session. To test from the terminal, trust a local origin, sign up a test user, and exchange the session cookie for a token:
 
 ```bash
 source .env.local
@@ -60,9 +62,7 @@ curl -s -o orders.csv http://localhost:8787/export \
   -H "authorization: Bearer $ACCESS_TOKEN"
 ```
 
-For the deployed function, use the URL from `neon functions get exportcsv`. It already ends in `/`, so add `export` to it.
-
-Locally, the function reads the Auth variables from `.env.local`, so run `neon env pull` after you enable Auth. Without a token, `GET /export` returns `401`.
+For the deployed function, use the URL from `neon functions get exportcsv`. The URL ends in `/`, so append `export` to it.
 
 The response depends on how many rows the user has:
 
@@ -70,11 +70,11 @@ The response depends on how many rows the user has:
 | ----------------- | ----------------------------------------------------------------------------------------------------- |
 | 5,000 or fewer    | `200` with `text/csv`, sent as an attachment named `orders.csv`                                       |
 | More than 5,000   | `200` with JSON that holds a `downloadUrl`, a `key`, the `rows` count, and `expiresIn` (3600 seconds) |
-| More than 500,000 | `413`, so one request cannot build an export that is too large to hold in memory                      |
+| More than 500,000 | `413`, because the function builds the whole file in memory                                           |
 
-Each user can export 20 times a day (UTC). After that, `/export` returns `429`. Change `DAILY_EXPORTS_PER_USER` at the top of the module.
+Each user can export 20 times a day in UTC. After that, `/export` returns `429`. To change the limit, edit `DAILY_EXPORTS_PER_USER` at the top of `functions/exportcsv/index.ts`.
 
-Download the file from the link like this:
+Download the file from the link:
 
 ```bash
 curl -s -o orders.csv "<downloadUrl>"
@@ -87,7 +87,21 @@ curl -s -o orders.csv "<downloadUrl>"
 | `GET`  | `/export` | Bearer token from Managed Better Auth | The signed-in user's rows as CSV, or a link to the file when there are many rows |
 | `GET`  | `/`       | None                                  | The table, the columns, and whether Auth is enabled                              |
 
-A token that is missing, malformed, or expired returns `401`. A user never sees another user's rows, because every query filters on the `sub` claim from the verified token.
+A user never sees another user's rows, because every query filters on the `sub` claim from the verified token.
+
+## Errors
+
+Every error is JSON with an `error` message.
+
+| Status | When |
+| --- | --- |
+| `401` | The token is missing, malformed, expired, or signed with the wrong key. |
+| `404` | The path isn't `/` or `/export`. |
+| `405` | The request used a method other than `GET`. The `Allow` header says `GET`. |
+| `413` | The user has more than 500,000 rows. |
+| `429` | The user has used their 20 exports for the day. |
+| `502` | The function couldn't write a large export to the bucket. |
+| `503` | Managed Better Auth isn't set up, so run `neon deploy`. Or the query failed, for example because the table doesn't exist. The logs have the cause. |
 
 ## Deploy
 
@@ -112,8 +126,9 @@ Give your agent one of these prompts:
 
 ## Notes
 
-- Values that start with `=`, `+`, `-`, `@`, a tab, or a carriage return get a leading apostrophe in the CSV, so spreadsheet programs show them as text. Numbers are not changed.
-- Both paths build the whole CSV in memory before they return or upload it. The large path reads the table in pages of 1,000 rows, and `MAX_EXPORT_ROWS` caps the total, so keep that at a size the function can hold.
+- A text value that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return gets a leading apostrophe in the CSV, so spreadsheet programs show it as text. Integer columns aren't changed. Postgres `bigint` and `numeric` values arrive as text, so a negative value in those columns gets the apostrophe too.
+- The function reads the count and every page in one repeatable-read transaction, so the file matches the `rows` count even while rows change.
+- The function builds the whole CSV in memory before it returns or uploads it. It reads the table in pages of 1,000 rows, and `MAX_EXPORT_ROWS` caps the total. Keep the cap at a size the function can hold.
 - Exported files stay in the `exports` bucket until the user's next export, which deletes their files whose links have expired. To remove files sooner, delete them on a schedule, or with `neon buckets object delete`.
-- A download link is a bearer credential for one hour. Anyone who has the link can download the file until it expires, so send it only to the user who asked for it.
-- Managed Better Auth tokens expire after 15 minutes. Your app should fetch a fresh token before it calls this route.
+- Anyone who has a download link can download the file until the link expires an hour later. Send the link only to the user who asked for it.
+- Managed Better Auth tokens expire after 15 minutes, so have your app fetch a fresh token before it calls this route.
