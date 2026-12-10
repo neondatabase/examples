@@ -472,6 +472,14 @@
 			"description": "A storage trigger converts each uploaded JPEG or PNG to WebP, saves it next to the original in an Object Storage bucket, and records both sizes in Postgres.",
 			"path": "convert-images/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "make-thumbnails",
+			"provider": "Neon",
+			"title": "Make thumbnails for uploaded images",
+			"description": "A storage trigger writes WebP thumbnails at set widths for each image uploaded to an Object Storage bucket, and records each thumbnail in Postgres.",
+			"path": "make-thumbnails/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
