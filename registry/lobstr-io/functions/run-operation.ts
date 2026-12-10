@@ -1,19 +1,21 @@
 import { timingSafeEqual } from "node:crypto";
 import { Lobstr, LobstrError, type RunRequest } from "lobstrio";
 
+const NOT_CONFIGURED =
+	"Set LOBSTR_API_KEY, and LOBSTR_FUNCTION_TOKEN to a random token of at least 32 characters, then run neon deploy";
+const KEY_REJECTED =
+	"lobstr.io rejected LOBSTR_API_KEY. Copy it again from app.lobstr.io/dashboard/api, then run neon deploy";
+
 export default {
 	async fetch(request: Request): Promise<Response> {
 		if (request.method !== "POST") {
-			return new Response(null, { status: 405, headers: { Allow: "POST" } });
+			return Response.json({ error: "Use POST" }, { status: 405, headers: { allow: "POST" } });
 		}
 
 		const apiKey = process.env.LOBSTR_API_KEY;
 		const expectedToken = process.env.LOBSTR_FUNCTION_TOKEN;
 		if (!apiKey || !expectedToken || expectedToken.length < 32) {
-			return Response.json(
-				{ error: "lobstr.io function is not configured" },
-				{ status: 503 },
-			);
+			return Response.json({ error: NOT_CONFIGURED }, { status: 503 });
 		}
 
 		if (!isAuthorized(request, expectedToken)) {
@@ -46,8 +48,7 @@ export default {
 		}
 
 		try {
-			// lobstr.io checks the options against the operation's contract and answers what is wrong in
-			// `param`. A retry with the same Idempotency-Key returns the first answer, never charged twice.
+			// A retry with the same Idempotency-Key returns the first answer, never charged twice.
 			const run = await new Lobstr({ apiKey }).send(call as unknown as RunRequest, {
 				idempotencyKey: request.headers.get("idempotency-key") ?? undefined,
 			});
@@ -70,6 +71,9 @@ function isAuthorized(request: Request, expectedToken: string): boolean {
 }
 
 function getErrorResponse(error: unknown): Response {
+	if (error instanceof LobstrError && error.status === 401) {
+		return Response.json({ error: KEY_REJECTED }, { status: 502 });
+	}
 	if (error instanceof LobstrError && error.status) {
 		return Response.json(
 			{
@@ -81,9 +85,13 @@ function getErrorResponse(error: unknown): Response {
 					doc_url: error.docUrl,
 					request_id: error.requestId,
 					retryable: error.retryable,
+					retry_after: error.retryAfter,
 				},
 			},
-			{ status: error.status },
+			{
+				status: error.status,
+				headers: error.retryAfter === null ? undefined : { "retry-after": String(error.retryAfter) },
+			},
 		);
 	}
 	console.error("lobstr.io call failed", error);
