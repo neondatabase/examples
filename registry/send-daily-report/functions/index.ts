@@ -35,18 +35,10 @@ const STATEMENT_TIMEOUT = "15s";
 const DELIVERY_TIMEOUT_MS = 10_000;
 const MIN_TOKEN_LENGTH = 32;
 
-// parseTrigger throws with these messages. The response bodies keep the codes they have always had.
-const TRIGGER_ERROR_CODES: Record<string, string> = {
-	"Missing x-neon-trigger-invocation-id header": "missing_header",
-	"Invalid trigger payload": "invalid_body",
-	"Invocation id mismatch": "invocation_id_mismatch",
-};
-
 type Window = { start: Date; end: Date };
 type SectionResult = { id: string; title: string; metrics: Record<string, number> };
 
 const pool = new Pool({
-	// pg warns about sslmode=require on every connection; verify-full is what it does anyway.
 	connectionString: process.env.DATABASE_URL?.replace("sslmode=require", "sslmode=verify-full"),
 	max: 5,
 });
@@ -56,8 +48,6 @@ function windowEndingAt(end: Date): Window {
 	return { start: new Date(end.getTime() - WINDOW_HOURS * 60 * 60 * 1000), end };
 }
 
-// Each section runs in its own read-only transaction. Passing values makes pg use the
-// extended protocol, which accepts one statement, so a section cannot write.
 async function runSection(section: (typeof SECTIONS)[number], window: Window): Promise<SectionResult> {
 	const client = await pool.connect();
 	let committed = false;
@@ -112,7 +102,6 @@ function formatReport(window: Window, results: SectionResult[]): string {
 	return [heading, ...lines].join("\n");
 }
 
-// Slack and email are optional. Report the names of configured channels, never their values.
 function configuredChannels(): string[] {
 	const channels: string[] = [];
 	if (process.env.SLACK_WEBHOOK_URL) channels.push("slack");
@@ -120,15 +109,11 @@ function configuredChannels(): string[] {
 	return channels;
 }
 
-// The webhook URL is a credential. Validate it without echoing it, because fetch errors that
-// include the URL end up in logs and in the 502 response.
 function slackWebhookUrl(): string {
 	const raw = process.env.SLACK_WEBHOOK_URL ?? "";
 	try {
 		if (new URL(raw).protocol === "https:") return raw;
-	} catch {
-		// Fall through to the generic error below.
-	}
+	} catch {}
 	throw new Error("SLACK_WEBHOOK_URL must be an https URL");
 }
 
@@ -169,7 +154,6 @@ async function sendToEmail(subject: string, text: string, idempotencyKey: string
 	throw new Error(`Resend returned ${response.status}${detail ? `: ${detail}` : ""}`);
 }
 
-// Checks the bearer token for routes that are not trigger deliveries. Compares in constant time.
 function checkToken(c: Context): Response | null {
 	const expected = process.env.REPORT_FUNCTION_TOKEN ?? "";
 	if (expected.length < MIN_TOKEN_LENGTH) {
@@ -194,7 +178,6 @@ function checkToken(c: Context): Response | null {
 }
 
 const app = new Hono({
-	// Collapse "//" so a base URL copied with its trailing slash still matches.
 	getPath: (request) => new URL(request.url).pathname.replace(/\/{2,}/g, "/"),
 });
 
@@ -209,9 +192,8 @@ app.get("/", (c) =>
 		],
 	}),
 );
-app.all("/", (c) => c.json({ error: "Use GET" }, 405));
+app.all("/", (c) => c.json({ error: "Use GET" }, 405, { allow: "GET" }));
 
-// Schedule trigger only. parseTrigger rejects any request that isn't a valid trigger delivery.
 app.post("/send", async (c) => {
 	const invocation = await parseTrigger(c);
 
@@ -220,26 +202,24 @@ app.post("/send", async (c) => {
 		return c.json({ error: "Set SLACK_WEBHOOK_URL, or RESEND_API_KEY and REPORT_EMAIL_TO, then redeploy" }, 503);
 	}
 
-	// The window ends at the scheduled time, so the report covers the same rows the preview does.
 	const scheduledAt = z.coerce.date().safeParse(invocation.data.scheduledAt);
-	if (!scheduledAt.success) return c.json({ error: "invalid_body" }, 400);
+	if (!scheduledAt.success) return c.json({ error: "Invalid trigger payload" }, 400);
 	const window = windowEndingAt(scheduledAt.data);
 	const results = await runReport(window);
 	const text = formatReport(window, results);
 
 	const sent: string[] = [];
-	if (channels.includes("slack")) {
-		await sendToSlack(text);
-		sent.push("slack");
-	}
 	if (channels.includes("email")) {
-		// Resend drops a repeated key, so a retried trigger delivery does not send the email twice.
 		await sendToEmail(
 			`${REPORT_TITLE}: ${window.end.toISOString().slice(0, 10)}`,
 			text,
 			`${invocation.invocationId}-email`,
 		);
 		sent.push("email");
+	}
+	if (channels.includes("slack")) {
+		await sendToSlack(text);
+		sent.push("slack");
 	}
 
 	return c.json({
@@ -249,7 +229,7 @@ app.post("/send", async (c) => {
 		sections: results,
 	});
 });
-app.all("/send", (c) => c.json({ error: "Use POST" }, 405));
+app.all("/send", (c) => c.json({ error: "Use POST" }, 405, { allow: "POST" }));
 
 app.get("/preview", async (c) => {
 	const denied = checkToken(c);
@@ -261,15 +241,12 @@ app.get("/preview", async (c) => {
 		sections: await runReport(window),
 	});
 });
-app.all("/preview", (c) => c.json({ error: "Use GET" }, 405));
+app.all("/preview", (c) => c.json({ error: "Use GET" }, 405, { allow: "GET" }));
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));
 
 app.onError((error, c) => {
-	// Trigger deliveries that fail parseTrigger come back as HTTPException with the status to send.
-	if (error instanceof HTTPException) {
-		return c.json({ error: TRIGGER_ERROR_CODES[error.message] ?? error.message }, error.status);
-	}
+	if (error instanceof HTTPException) return c.json({ error: error.message }, error.status);
 	console.error("[send-daily-report] failed:", error);
 	return c.json({ error: "The report could not be generated or delivered" }, 502);
 });
