@@ -85,16 +85,31 @@ Point the sender at the URL from `neon functions get` with `webhook` added. That
 
 </Operations>
 
+`POST /replay` returns each delivery's status: `processed`, `failed` with the error, or `in_progress` when another run holds its claim.
+
+## Errors
+
+| Status | Meaning |
+| --- | --- |
+| `400` | `/webhook` got a body that isn't JSON, or `/replay` got a body other than `{"deliveryId": "..."}` or `{"pending": true}`. |
+| `401` | `/webhook` has a missing or wrong signature, or `/replay` has a missing or wrong token. |
+| `404` | `/replay` named a `deliveryId` that isn't stored, or the path does not match a route. |
+| `405` | A method other than `POST` on `/webhook` or `/replay`. |
+| `413` | The body is larger than 1 MB on `/webhook`, or 10,000 bytes on `/replay`. |
+| `503` | `WEBHOOK_SECRET` is not set, `WEBHOOK_REPLAY_TOKEN` is unset or shorter than 32 characters, or the database query failed. |
+
 ## How it works
 
 Each delivery goes through these steps in order:
 
-1. The function computes `HMAC-SHA256(WEBHOOK_SECRET, raw body)` and compares it with the signature header in constant time. A mismatch returns `401` before anything is parsed or written.
+1. The function computes `HMAC-SHA256(WEBHOOK_SECRET, raw body)` over the bytes as received and compares it with the signature header in constant time. A mismatch returns `401` before anything is parsed, and before the database is touched, so unsigned requests don't wake a suspended compute.
 2. The delivery ID comes from the `X-GitHub-Delivery` header. If the sender does not send one, the function uses a SHA-256 hash of the body.
 3. The function inserts the event into `webhook_events` with `ON CONFLICT DO NOTHING`, keyed on both the delivery ID and a hash of the body. A repeated delivery, or the same signed body resent with a new delivery ID, does nothing and returns `duplicate: true`.
-4. For a new event, `waitUntil` runs `handleEvent` after the `200` response is sent. The function marks the row `processed_at` on success, or stores the error in `last_error`.
+4. For a new event, `waitUntil` runs `handleEvent` after the `200` response is sent. Before it runs, the function claims the row for 15 minutes, so a `POST /replay` at the same time can't run `handleEvent` for that delivery a second time. On success the row gets `processed_at`; on failure the error goes in `last_error`. Either way the claim is released.
 
 Because the insert and the signature check happen before anything else, a sender that retries after a timeout does not create a second row.
+
+Deduplicating on the body hash also means that two deliveries with byte-identical bodies count as one, and the second is dropped for good. That rarely matters when payloads include an event ID or a timestamp, but a sender that posts the same body for separate events, such as a status check that sends `{"status":"up"}` each time, needs a different key. For that sender, drop `UNIQUE` from `body_hash` in the table and rely on its delivery ID.
 
 ## Ways to adapt it
 

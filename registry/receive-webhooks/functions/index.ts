@@ -1,10 +1,10 @@
 import { zValidator } from "@hono/zod-validator";
 import { attachDatabasePool, waitUntil } from "@neon/functions";
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import { z } from "zod";
 
 // Sender settings. These match GitHub. For another sender, change them here.
@@ -17,10 +17,10 @@ const EVENT_TYPE_HEADER = "x-github-event";
 const MAX_BODY_BYTES = 1_000_000;
 const MAX_REPLAY_BODY_BYTES = 10_000;
 const REPLAY_BATCH_SIZE = 50;
+const PROCESSING_LEASE = "15 minutes";
 const REPLAY_HINT = 'Send {"deliveryId": "..."} or {"pending": true}';
 
 const pool = new Pool({
-	// pg warns about sslmode=require on every connection; verify-full is what it does anyway.
 	connectionString: process.env.DATABASE_URL?.replace("sslmode=require", "sslmode=verify-full"),
 	max: 5,
 });
@@ -28,26 +28,41 @@ attachDatabasePool(pool);
 
 let schema: Promise<void> | undefined;
 
+async function withLock<T>(key: string, work: (db: PoolClient) => Promise<T>): Promise<T> {
+	const db = await pool.connect();
+	try {
+		await db.query("BEGIN");
+		await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [key]);
+		const result = await work(db);
+		await db.query("COMMIT");
+		return result;
+	} catch (error) {
+		await db.query("ROLLBACK").catch(() => undefined);
+		throw error;
+	} finally {
+		db.release();
+	}
+}
+
 function ensureSchema(): Promise<void> {
-	schema ??= pool
-		.query(
+	schema ??= withLock("webhook_schema", async (db) => {
+		await db.query(
 			`CREATE TABLE IF NOT EXISTS webhook_events (
 				delivery_id text PRIMARY KEY,
 				event_type text,
 				payload jsonb NOT NULL,
+				body_hash text NOT NULL UNIQUE,
 				received_at timestamptz NOT NULL DEFAULT now(),
 				processed_at timestamptz,
+				locked_until timestamptz,
 				attempts integer NOT NULL DEFAULT 0,
 				last_error text
-			);
-			ALTER TABLE webhook_events ADD COLUMN IF NOT EXISTS body_hash text;
-			CREATE UNIQUE INDEX IF NOT EXISTS webhook_events_body_hash ON webhook_events (body_hash)`,
-		)
-		.then(() => undefined)
-		.catch((error) => {
-			schema = undefined;
-			throw error;
-		});
+			)`,
+		);
+	}).catch((error) => {
+		schema = undefined;
+		throw error;
+	});
 	return schema;
 }
 
@@ -59,8 +74,7 @@ function isAuthorized(header: string | undefined, expected: string): boolean {
 	return provided.length === secret.length && timingSafeEqual(provided, secret);
 }
 
-// Checks the signature over the raw body, before anything is parsed or stored.
-function signatureMatches(rawBody: string, header: string | undefined, secret: string): boolean {
+function signatureMatches(rawBody: Buffer, header: string | undefined, secret: string): boolean {
 	if (!header?.startsWith(SIGNATURE_PREFIX)) return false;
 
 	const expected = Buffer.from(
@@ -70,52 +84,49 @@ function signatureMatches(rawBody: string, header: string | undefined, secret: s
 	return provided.length === expected.length && timingSafeEqual(provided, expected);
 }
 
-// Change this function to do something with each event. It runs after the
-// 200 response is sent, and again through POST /replay if it throws.
-// Log the event type, not the payload: payloads often hold personal data.
 async function handleEvent(eventType: string | null, payload: unknown): Promise<void> {
 	void payload;
 	console.log(`[receive-webhooks] handled ${eventType ?? "event"}`);
 }
 
-// Returns false when no event has that delivery ID.
-async function processEvent(deliveryId: string): Promise<boolean> {
+type Outcome = "processed" | "in_progress" | "not_found";
+
+async function processEvent(deliveryId: string): Promise<Outcome> {
 	const { rows } = await pool.query<{ event_type: string | null; payload: unknown }>(
-		`SELECT event_type, payload FROM webhook_events WHERE delivery_id = $1`,
-		[deliveryId],
+		`UPDATE webhook_events
+		 SET locked_until = now() + $2::interval, attempts = attempts + 1
+		 WHERE delivery_id = $1 AND (locked_until IS NULL OR locked_until < now())
+		 RETURNING event_type, payload`,
+		[deliveryId, PROCESSING_LEASE],
 	);
 	const row = rows[0];
-	if (!row) return false;
+	if (!row) {
+		const { rowCount } = await pool.query("SELECT 1 FROM webhook_events WHERE delivery_id = $1", [deliveryId]);
+		return rowCount ? "in_progress" : "not_found";
+	}
 
 	try {
 		await handleEvent(row.event_type, row.payload);
 		await pool.query(
 			`UPDATE webhook_events
-			 SET processed_at = now(), attempts = attempts + 1, last_error = NULL
+			 SET processed_at = now(), locked_until = NULL, last_error = NULL
 			 WHERE delivery_id = $1`,
 			[deliveryId],
 		);
-		return true;
+		return "processed";
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
-		await pool.query(
-			`UPDATE webhook_events SET attempts = attempts + 1, last_error = $2 WHERE delivery_id = $1`,
-			[deliveryId, message.slice(0, 1000)],
-		);
+		await pool.query(`UPDATE webhook_events SET locked_until = NULL, last_error = $2 WHERE delivery_id = $1`, [
+			deliveryId,
+			message.slice(0, 1000),
+		]);
 		throw error;
 	}
 }
 
 const replayBody = z.union([z.object({ deliveryId: z.string() }), z.object({ pending: z.literal(true) })]);
 
-// Every route that touches the table creates it first.
-const withSchema = async (_c: Context, next: () => Promise<void>) => {
-	await ensureSchema();
-	await next();
-};
-
 const app = new Hono({
-	// Collapse "//" so a base URL copied with its trailing slash still matches.
 	getPath: (request) => new URL(request.url).pathname.replace(/\/{2,}/g, "/"),
 });
 
@@ -131,41 +142,39 @@ app.get("/", (c) =>
 
 app.post(
 	"/webhook",
-	withSchema,
 	async (c, next) => {
 		if (!process.env.WEBHOOK_SECRET) return c.json({ error: "Webhook secret is not configured" }, 503);
 		await next();
 	},
-	// The body cap counts bytes as they arrive, so a chunked upload without a length is stopped too.
 	bodyLimit({
 		maxSize: MAX_BODY_BYTES,
 		onError: (c) => c.json({ error: `Body must be at most ${MAX_BODY_BYTES} bytes` }, 413),
 	}),
 	async (c) => {
-		const rawBody = await c.req.text();
+		const rawBody = Buffer.from(await c.req.arrayBuffer());
 
-		// Check the signature before parsing or writing anything.
 		if (!signatureMatches(rawBody, c.req.header(SIGNATURE_HEADER), process.env.WEBHOOK_SECRET ?? "")) {
 			return c.json({ error: "Invalid signature" }, 401);
 		}
 
+		const text = new TextDecoder().decode(rawBody);
 		try {
-			JSON.parse(rawBody);
+			JSON.parse(text);
 		} catch {
 			return c.json({ error: "Body must be JSON" }, 400);
 		}
 
-		// A replayed body with a new delivery ID is still a duplicate, so dedupe on both.
 		const bodyHash = createHash("sha256").update(rawBody).digest("hex");
 		const deliveryId = c.req.header(DELIVERY_ID_HEADER) ?? bodyHash;
 		const eventType = c.req.header(EVENT_TYPE_HEADER) ?? null;
 
+		await ensureSchema();
 		const { rows } = await pool.query<{ delivery_id: string }>(
 			`INSERT INTO webhook_events (delivery_id, event_type, payload, body_hash)
 			 VALUES ($1, $2, $3::jsonb, $4)
 			 ON CONFLICT DO NOTHING
 			 RETURNING delivery_id`,
-			[deliveryId, eventType, rawBody, bodyHash],
+			[deliveryId, eventType, text, bodyHash],
 		);
 
 		const inserted = rows.length > 0;
@@ -181,11 +190,10 @@ app.post(
 	},
 );
 
-app.all("/webhook", (c) => c.json({ error: "Use POST" }, 405));
+app.all("/webhook", (c) => c.json({ error: "Use POST" }, 405, { Allow: "POST" }));
 
 app.post(
 	"/replay",
-	withSchema,
 	async (c, next) => {
 		const token = process.env.WEBHOOK_REPLAY_TOKEN;
 		if (!token || token.length < 32) return c.json({ error: "Replay is not configured" }, 503);
@@ -201,6 +209,7 @@ app.post(
 	}),
 	async (c) => {
 		const body = c.req.valid("json");
+		await ensureSchema();
 
 		let deliveryIds: string[];
 		if ("deliveryId" in body) {
@@ -212,7 +221,7 @@ app.post(
 		} else {
 			const { rows } = await pool.query<{ delivery_id: string }>(
 				`SELECT delivery_id FROM webhook_events
-				 WHERE processed_at IS NULL
+				 WHERE processed_at IS NULL AND (locked_until IS NULL OR locked_until < now())
 				 ORDER BY received_at
 				 LIMIT $1`,
 				[REPLAY_BATCH_SIZE],
@@ -222,13 +231,12 @@ app.post(
 
 		const results: {
 			deliveryId: string;
-			status: "processed" | "failed" | "not_found";
+			status: Outcome | "failed";
 			error?: string;
 		}[] = [];
 		for (const deliveryId of deliveryIds) {
 			try {
-				const found = await processEvent(deliveryId);
-				results.push({ deliveryId, status: found ? "processed" : "not_found" });
+				results.push({ deliveryId, status: await processEvent(deliveryId) });
 			} catch (error) {
 				results.push({
 					deliveryId,
@@ -242,9 +250,8 @@ app.post(
 	},
 );
 
-app.all("/replay", (c) => c.json({ error: "Use POST" }, 405));
+app.all("/replay", (c) => c.json({ error: "Use POST" }, 405, { Allow: "POST" }));
 
-// A body that isn't valid JSON reaches zValidator as an HTTPException, so give it the replay message.
 app.onError((error, c) => {
 	if (error instanceof HTTPException && error.status === 400) return c.json({ error: REPLAY_HINT }, 400);
 	console.error("[receive-webhooks] failed:", error);
