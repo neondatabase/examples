@@ -487,9 +487,7 @@
 			"title": "Upload profile photos as square avatars",
 			"description": "Let signed-in users upload a profile photo. A Managed Better Auth JWT gates the upload URL, and a storage trigger crops each new image to a square and saves its key on the user's row in Postgres.",
 			"path": "upload-user-avatar/template.json",
-			"categories": [
-				"first-party"
-			]
+			"categories": ["first-party"]
 		}
 	]
 }
