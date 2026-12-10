@@ -30,22 +30,16 @@ WHERE id = $1`;
 const NOT_OBJECT = "Send a JSON object body";
 const START_DEFAULTS = "Send a JSON object body, or no body for the defaults";
 
-// A field problem gets its own message. A body that isn't an object fails on the root path, so it gets the general one.
 function badBody(error: { issues: readonly { path: readonly PropertyKey[]; message: string }[] }, c: Context<any, any, any>, general: string) {
 	const issue = error.issues[0];
 	return c.json({ error: issue && issue.path.length > 0 ? issue.message : general }, 400);
 }
 
-// POST /jobs takes an empty body (all defaults) or a JSON object. Each field has a limit, and the
-// total time is capped below the waitUntil limit.
-// A whole number in a range. The message names the field and its range.
 const whole = (field: string, min: number, max: number, fallback: number) => {
 	const message = `${field} must be a whole number from ${min} to ${max}`;
 	return z.number({ error: message }).int(message).min(min, message).max(max, message).default(fallback);
 };
 
-// POST /jobs takes an empty body (all defaults) or a JSON object. Each field has a limit, and the
-// total time is capped below the waitUntil limit.
 const StartJob = z
 	.object({
 		id: z.string({ error: "id must be a UUID" }).regex(UUID, "id must be a UUID").optional(),
@@ -72,7 +66,6 @@ let tableReady: Promise<void> | undefined;
 function getPool(): Pool {
 	if (!pool) {
 		pool = new Pool({
-			// Neon URLs say sslmode=require. verify-full keeps the same checks and avoids a pg warning.
 			connectionString: process.env.DATABASE_URL?.replace("sslmode=require", "sslmode=verify-full"),
 			max: 3,
 		});
@@ -81,10 +74,14 @@ function getPool(): Pool {
 	return pool;
 }
 
-// Creates the table on first use. Realtime needs a primary key and no row-level security.
+class ConfigError extends Error {}
+
+// Realtime needs a primary key and no row-level security. A multi-statement query runs as one
+// transaction, so the advisory lock covers the CREATE.
 function ensureTable(): Promise<void> {
 	tableReady ??= getPool()
 		.query(`
+			SELECT pg_advisory_xact_lock(hashtext('show-job-progress:schema'));
 			CREATE TABLE IF NOT EXISTS jobs (
 				id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 				kind text NOT NULL DEFAULT 'job',
@@ -103,20 +100,18 @@ function ensureTable(): Promise<void> {
 	return tableReady;
 }
 
-// The SDK seals queries locally. Create it on first use so a missing secret fails one request.
 let realtime: ReturnType<typeof createRealtime> | undefined;
 function getRealtime() {
 	if (!realtime) {
 		const secret = process.env.NEON_REALTIME_SECRET;
-		if (!secret) throw new Error("Set NEON_REALTIME_SECRET as a function environment variable");
+		if (!secret) throw new ConfigError("Set NEON_REALTIME_SECRET in .env.local, then run neon deploy --env .env.local.");
 		const dbUrl = process.env.DATABASE_URL;
-		if (!dbUrl) throw new Error("DATABASE_URL is not set. Enable Postgres on this branch.");
+		if (!dbUrl) throw new ConfigError("DATABASE_URL isn't set. Run neon deploy.");
 		realtime = createRealtime({ secret, db: new URL(dbUrl).pathname.slice(1) });
 	}
 	return realtime;
 }
 
-// Backend callers send the shared token. Neon Function URLs are public, so every route needs it.
 const requireToken: MiddlewareHandler = async (c, next) => {
 	const expected = process.env.JOBS_FUNCTION_TOKEN ?? "";
 	if (expected.length < MIN_TOKEN_LENGTH) {
@@ -163,7 +158,6 @@ async function runJob(id: string, steps: number, delayMs: number): Promise<void>
 }
 
 const app = new Hono({
-	// Collapse "//" so a base URL copied with its trailing slash still matches.
 	getPath: (request) => new URL(request.url).pathname.replace(/\/{2,}/g, "/"),
 });
 
@@ -177,7 +171,6 @@ app.get("/", (c) =>
 );
 
 app.post("/jobs", requireToken, async (c) => {
-	// An empty body means all defaults. Anything else has to be a JSON object that passes StartJob.
 	const raw = (await c.req.text()).trim();
 	let input: unknown = {};
 	if (raw) {
@@ -199,7 +192,6 @@ app.post("/jobs", requireToken, async (c) => {
 	);
 	if (rowCount === 0) return c.json({ error: "A job with that id already exists" }, 409);
 
-	// The job keeps running after this response. Progress reaches subscribers through Realtime.
 	waitUntil(runJob(id, steps, delayMs));
 	return c.json({ id, status: "running", steps }, 202);
 });
@@ -218,16 +210,16 @@ app.post(
 	},
 );
 
-// Known paths with the wrong method get 405 and an Allow header, as before.
-app.all("/", (c) => c.body(null, 405, { Allow: "GET" }));
-app.all("/jobs", (c) => c.body(null, 405, { Allow: "POST" }));
-app.all("/jobs/subscribe", (c) => c.body(null, 405, { Allow: "POST" }));
+app.all("/", (c) => c.json({ error: "Use GET" }, 405, { allow: "GET" }));
+app.all("/jobs", (c) => c.json({ error: "Use POST" }, 405, { allow: "POST" }));
+app.all("/jobs/subscribe", (c) => c.json({ error: "Use POST" }, 405, { allow: "POST" }));
 
 app.notFound((c) => c.json({ error: "Not found", routes: ROUTES }, 404));
 
-// Malformed JSON reaches here as an HTTPException. Everything else is a server error.
+// zValidator throws a 400 HTTPException for malformed JSON.
 app.onError((error, c) => {
 	if (error instanceof HTTPException && error.status === 400) return c.json({ error: NOT_OBJECT }, 400);
+	if (error instanceof ConfigError) return c.json({ error: error.message }, 503);
 	console.error("[show-job-progress] request failed:", error);
 	return c.json({ error: "Could not complete the request" }, 502);
 });
