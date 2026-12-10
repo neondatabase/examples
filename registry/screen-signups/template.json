@@ -1,0 +1,12 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "screen-signups",
+	"provider": "Neon",
+	"title": "Screen sign-ups by email domain",
+	"description": "Allow or reject each Managed Better Auth sign-up by email domain, with an allowed-domain list and a blocklist of disposable email providers, before the user is created.",
+	"categories": ["auth"],
+	"layout": "router",
+	"dependencies": ["hono@4.13.18"],
+	"environment": [],
+	"features": ["auth"]
+}
