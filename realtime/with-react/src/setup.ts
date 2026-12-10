@@ -15,6 +15,24 @@ try {
       created_at timestamptz NOT NULL DEFAULT now()
     )
   `);
+  try {
+    await pool.query(
+      "SELECT id, title, completed, created_at FROM realtime_todos LIMIT 0",
+    );
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "42703"
+    ) {
+      throw new Error(
+        "Existing `realtime_todos` table has different columns. Link a new Neon project, or drop the table if an earlier version of this example created it.",
+        { cause: error },
+      );
+    }
+    throw error;
+  }
   await db.execute(sql`
     insert into ${todos} (title)
     select 'Open this app in another tab'

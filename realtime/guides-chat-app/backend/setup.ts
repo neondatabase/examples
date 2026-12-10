@@ -32,6 +32,24 @@ try {
       created_at timestamptz NOT NULL DEFAULT now()
     )
   `);
+  try {
+    await pool.query(
+      "SELECT id, channel_id, author_id, body, created_at FROM messages LIMIT 0",
+    );
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "42703"
+    ) {
+      throw new Error(
+        "Existing `messages` table has different columns. Link a new Neon project, or drop the table if an earlier version of this example created it.",
+        { cause: error },
+      );
+    }
+    throw error;
+  }
   await pool.query(`
     CREATE TABLE IF NOT EXISTS channel_members (
       channel_id integer NOT NULL,
@@ -39,6 +57,22 @@ try {
       CONSTRAINT channel_members_channel_id_user_id_pk PRIMARY KEY (channel_id, user_id)
     )
   `);
+  try {
+    await pool.query("SELECT channel_id, user_id FROM channel_members LIMIT 0");
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "42703"
+    ) {
+      throw new Error(
+        "Existing `channel_members` table has different columns. Link a new Neon project, or drop the table if an earlier version of this example created it.",
+        { cause: error },
+      );
+    }
+    throw error;
+  }
 
   // backend/worker.ts reads channel 2 as support-bot, so make it a member
   await db
