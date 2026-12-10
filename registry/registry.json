@@ -366,6 +366,14 @@
 			"description": "Fetch a URL, extract the readable article with its title and main image as Markdown, and optionally save it to Postgres. Requires a Managed Better Auth JWT.",
 			"path": "scrape-web-page/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "receive-webhooks",
+			"provider": "Neon",
+			"title": "Receive webhooks and store them in Postgres",
+			"description": "Verify HMAC-signed webhooks, store each delivery once in Postgres, process it after the response, and replay stored events.",
+			"path": "receive-webhooks/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
