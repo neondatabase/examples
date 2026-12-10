@@ -38,7 +38,6 @@ const ROUTES = {
 		"Return a resized copy of an image from the bucket. Query: key (required), w, h (at least one), fit, format. Needs the bearer token.",
 };
 
-// An empty w or h counts as not set.
 const dimension = (name: "w" | "h") =>
 	z.preprocess(
 		(value) => (value === "" ? undefined : value),
@@ -78,7 +77,6 @@ function getS3(): S3Client {
 	return s3;
 }
 
-// Function URLs are public, so the resize route needs the caller token.
 function isAuthorized(request: Request): boolean {
 	const expected = Buffer.from(process.env.RESIZE_FUNCTION_TOKEN ?? "");
 	const match = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization") ?? "");
@@ -104,7 +102,6 @@ function isNotFound(error: unknown): boolean {
 	return e?.name === "NotFound" || e?.name === "NoSuchKey" || e?.$metadata?.httpStatusCode === 404;
 }
 
-// The cache key includes the size, fit, and format, so each variant has its own object.
 function cacheKeyFor(key: string, width: number | undefined, height: number | undefined, fit: Fit, format: Format): string {
 	return `${CACHE_PREFIX}${key}/${width ?? "auto"}x${height ?? "auto"}-${fit}.${format}`;
 }
@@ -124,13 +121,11 @@ function imageResponse(bytes: Uint8Array, format: Format, cache: "hit" | "miss" 
 }
 
 const app = new Hono({
-	// Collapse "//" so a base URL copied with its trailing slash still matches.
 	getPath: (request) => new URL(request.url).pathname.replace(/\/{2,}/g, "/"),
 });
 
 app.get(
 	"/",
-	// With no query, the index is public. With a query, the caller needs the token.
 	(c, next) => {
 		if (new URL(c.req.url).searchParams.size > 0) return next();
 		return c.json({
@@ -211,7 +206,7 @@ app.get(
 	},
 );
 
-app.all("/", (c) => c.body(null, 405, { Allow: "GET" }));
+app.all("/", (c) => c.json({ error: "Use GET" }, 405, { allow: "GET" }));
 
 app.notFound((c) => c.json({ error: "Not found", routes: ROUTES }, 404));
 
