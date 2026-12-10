@@ -446,6 +446,16 @@
 			"description": "Run a long job in a function that writes its progress to Postgres. The app subscribes to the job's row with Neon Realtime and moves a progress bar as the job runs, without polling.",
 			"path": "show-job-progress/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "nodecode",
+			"provider": "Nodecode",
+			"title": "Run zero-data-retention AI with Nodecode",
+			"description": "Call Nodecode's memory-only zero-data-retention API (Cyber v1 chat, Decide v1 classification, Image v1 generation, and live model pricing) from a Neon Function.",
+			"path": "nodecode/template.json",
+			"categories": ["community"],
+			"logo": "https://nodecode.ai/icon.svg",
+			"website": "https://nodecode.ai/"
 		}
 	]
 }
