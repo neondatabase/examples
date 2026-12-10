@@ -21,6 +21,22 @@ const pool = new Pool({
 });
 const db = drizzle(pool);
 
+async function assertColumns(table: string, expected: readonly string[]) {
+  const { rows } = await pool.query<{ column_name: string }>(
+    "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1",
+    [table],
+  );
+  const actual = rows
+    .map((column) => column.column_name)
+    .sort()
+    .join(",");
+  if (actual !== [...expected].sort().join(",")) {
+    throw new Error(
+      `Existing \`${table}\` table has different columns. Link a new Neon project, or drop the table if an earlier version of this example created it.`,
+    );
+  }
+}
+
 try {
   // Keep the columns in sync with backend/schema.ts
   await pool.query(`
@@ -32,24 +48,13 @@ try {
       created_at timestamptz NOT NULL DEFAULT now()
     )
   `);
-  try {
-    await pool.query(
-      "SELECT id, channel_id, author_id, body, created_at FROM messages LIMIT 0",
-    );
-  } catch (error) {
-    if (
-      error &&
-      typeof error === "object" &&
-      "code" in error &&
-      error.code === "42703"
-    ) {
-      throw new Error(
-        "Existing `messages` table has different columns. Link a new Neon project, or drop the table if an earlier version of this example created it.",
-        { cause: error },
-      );
-    }
-    throw error;
-  }
+  await assertColumns("messages", [
+    "id",
+    "channel_id",
+    "author_id",
+    "body",
+    "created_at",
+  ]);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS channel_members (
       channel_id integer NOT NULL,
@@ -57,22 +62,7 @@ try {
       CONSTRAINT channel_members_channel_id_user_id_pk PRIMARY KEY (channel_id, user_id)
     )
   `);
-  try {
-    await pool.query("SELECT channel_id, user_id FROM channel_members LIMIT 0");
-  } catch (error) {
-    if (
-      error &&
-      typeof error === "object" &&
-      "code" in error &&
-      error.code === "42703"
-    ) {
-      throw new Error(
-        "Existing `channel_members` table has different columns. Link a new Neon project, or drop the table if an earlier version of this example created it.",
-        { cause: error },
-      );
-    }
-    throw error;
-  }
+  await assertColumns("channel_members", ["channel_id", "user_id"]);
 
   // backend/worker.ts reads channel 2 as support-bot, so make it a member
   await db
