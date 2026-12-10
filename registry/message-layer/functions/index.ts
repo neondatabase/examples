@@ -13,7 +13,7 @@ import { S3StorageAdapter } from 'message-layer/storage/s3';
 import { createNeonDurableStreamsTransport } from 'message-layer/transports/neon-durable-streams';
 import { Pool } from 'pg';
 
-const DURABLE_STREAMS_SCHEMA = 'durable_streams';
+const DURABLE_STREAMS_SCHEMA = 'message_layer_streams';
 const STREAMS_BUCKET = 'message-layer-streams';
 const ARTIFACTS_BUCKET = 'message-layer-artifacts';
 const STREAM_BASE_PATH = '/v1/stream';
@@ -86,7 +86,6 @@ const artifactStorage = new S3StorageAdapter({
   endpoint: s3Endpoint,
   region: s3Region,
   bucket: ARTIFACTS_BUCKET,
-  forcePathStyle: true,
 });
 
 const notifier = createNeonRealtimeNotifier({
@@ -112,7 +111,7 @@ function getRuntime(): Promise<Runtime> {
       closePool: false,
       initializeSchema: false,
     });
-    const bus = new InProcessEventBus((message) => console.error(message));
+    const bus = new InProcessEventBus(console.error);
     const service = new MessageLayer(db, { bus, storage: artifactStorage });
     const httpApp = createApp(service);
     const transport = createNeonDurableStreamsTransport({
@@ -124,18 +123,10 @@ function getRuntime(): Promise<Runtime> {
       basePath: STREAM_BASE_PATH,
       storage: { objects },
       live: { notifier },
-      onError: (error) =>
-        console.error(
-          'Durable Streams request failed',
-          error instanceof Error ? error.name : 'unknown',
-        ),
     });
 
     return { httpApp, service, transport };
-  })().catch((error) => {
-    runtimePromise = null;
-    throw error;
-  });
+  })();
 
   return runtimePromise;
 }

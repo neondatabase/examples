@@ -50,7 +50,7 @@ buckets: {
 },
 ```
 
-`message-layer` creates its core tables (`organizations`, `actors`, `channels`, `messages`, `artifacts`, and related tables) in the database's `public` schema, and Durable Streams uses a dedicated `durable_streams` schema plus the `message-layer-streams` bucket. Use a dedicated Neon database or project when adding this template to an existing application to avoid table name collisions.
+`message-layer` creates its core tables (`organizations`, `actors`, `channels`, `messages`, `artifacts`, and related tables) in the database's `public` schema, and Durable Streams uses a dedicated `message_layer_streams` schema plus the `message-layer-streams` bucket. Use a dedicated Neon database or project when adding this template to an existing application to avoid table name collisions.
 
 Verify this trigger is present, including when using an older CLI that does not scaffold triggers:
 
@@ -72,7 +72,7 @@ neon deploy --env .env.local
 neon env pull
 ```
 
-The handler returns HTTP 503 on `/health` until the next step initializes both the `message-layer` core tables and the `durable_streams` schema.
+The handler returns HTTP 503 on `/health` until the next step initializes both the `message-layer` core tables and the `message_layer_streams` schema.
 
 Deploying also pulls the declared services' credentials into `.env.local`; `neon env pull` refreshes them without removing your API key. Do not overwrite this file with `.env.example`.
 
@@ -101,7 +101,7 @@ const objects = createS3ChunkStorage({
 try {
   await createPostgresDatabaseFromPool(pool, { closePool: false, initializeSchema: true });
   await migrate(pool, {
-    schema: 'durable_streams',
+    schema: 'message_layer_streams',
     environmentId: process.env.NEON_BRANCH_ID,
     storageIdentity: objects.identity,
   });
