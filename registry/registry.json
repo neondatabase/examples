@@ -406,6 +406,14 @@
 			"description": "On a schedule, run read-only SQL over the last 24 hours and send a summary to Slack or by email with Resend.",
 			"path": "send-daily-report/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "aggregate-daily-stats",
+			"provider": "Neon",
+			"title": "Roll up daily stats in Postgres",
+			"description": "On a schedule, roll the previous day's orders into a daily_stats table with an idempotent upsert, and serve date ranges from that table.",
+			"path": "aggregate-daily-stats/template.json",
+			"categories": ["observability", "api"]
 		}
 	]
 }
