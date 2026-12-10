@@ -25,7 +25,6 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMAIL_ERROR = "Enter a valid email address";
 
 const pool = new Pool({
-	// pg warns about sslmode=require on every connection; verify-full is what it does anyway.
 	connectionString: process.env.DATABASE_URL?.replace("sslmode=require", "sslmode=verify-full"),
 	max: 5,
 });
@@ -34,9 +33,20 @@ attachDatabasePool(pool);
 let schema: Promise<void> | undefined;
 
 function ensureSchema(): Promise<void> {
-	schema ??= pool
-		.query(
-			`CREATE TABLE IF NOT EXISTS form_submissions (
+	schema ??= createSchema().catch((error) => {
+		schema = undefined;
+		throw error;
+	});
+	return schema;
+}
+
+async function createSchema(): Promise<void> {
+	const db = await pool.connect();
+	try {
+		await db.query("BEGIN");
+		await db.query("SELECT pg_advisory_xact_lock(hashtext('handle-form-submissions:schema'))");
+		await db.query(`
+			CREATE TABLE IF NOT EXISTS form_submissions (
 				id bigserial PRIMARY KEY,
 				email text NOT NULL,
 				name text,
@@ -48,18 +58,16 @@ function ensureSchema(): Promise<void> {
 				key text PRIMARY KEY,
 				window_start timestamptz NOT NULL,
 				count integer NOT NULL
-			)`,
-		)
-		.then(() => undefined)
-		.catch((error) => {
-			schema = undefined;
-			throw error;
-		});
-	return schema;
+			)`);
+		await db.query("COMMIT");
+	} catch (error) {
+		await db.query("ROLLBACK").catch(() => undefined);
+		throw error;
+	} finally {
+		db.release();
+	}
 }
 
-// Origins allowed to post from a browser, from ALLOWED_ORIGINS (comma-separated).
-// Empty means any origin, which is fine for testing but not for a live site.
 function allowedOrigins(): string[] {
 	return (process.env.ALLOWED_ORIGINS ?? "")
 		.split(",")
@@ -67,7 +75,6 @@ function allowedOrigins(): string[] {
 		.filter(Boolean);
 }
 
-// Empty or missing becomes null. Anything else must be a string within max.
 const optionalText = (max: number, message: string) =>
 	z
 		.string({ error: message })
@@ -99,11 +106,10 @@ function isAuthorized(header: string | undefined, expected: string): boolean {
 	return provided.length === secret.length && timingSafeEqual(provided, secret);
 }
 
-// A plain HTML <form> posts URL-encoded fields; fetch() usually sends JSON.
-// Returns null when the body isn't an object.
 async function readFields(c: Context): Promise<Record<string, unknown> | null> {
-	if (c.req.header("content-type")?.startsWith("application/x-www-form-urlencoded")) {
-		return c.req.parseBody();
+	const type = c.req.header("content-type") ?? "";
+	if (type.startsWith("application/x-www-form-urlencoded") || type.startsWith("multipart/form-data")) {
+		return c.req.parseBody().catch(() => null);
 	}
 	try {
 		const body: unknown = await c.req.json();
@@ -115,15 +121,14 @@ async function readFields(c: Context): Promise<Record<string, unknown> | null> {
 	}
 }
 
-// Fixed-window counter, the same upsert as rate-limit-postgres. Returns false
-// once the count in the current window passes the limit.
-async function allow(
-	key: string,
-	limit: number,
-	windowSeconds: number,
-): Promise<{ ok: boolean; retryAfter: number }> {
+function currentWindow(windowSeconds: number): { start: Date; retryAfter: number } {
 	const now = Date.now();
-	const windowStart = new Date(Math.floor(now / 1000 / windowSeconds) * windowSeconds * 1000);
+	const start = new Date(Math.floor(now / 1000 / windowSeconds) * windowSeconds * 1000);
+	return { start, retryAfter: Math.max(1, Math.ceil((start.getTime() + windowSeconds * 1000 - now) / 1000)) };
+}
+
+async function allow(key: string, limit: number, windowSeconds: number): Promise<{ ok: boolean; retryAfter: number }> {
+	const window = currentWindow(windowSeconds);
 	const { rows } = await pool.query<{ count: number }>(
 		`INSERT INTO rate_limit_counters (key, window_start, count)
 		 VALUES ($1, $2, 1)
@@ -135,39 +140,47 @@ async function allow(
 		   END,
 		   window_start = EXCLUDED.window_start
 		 RETURNING count`,
-		[`form:${key}`, windowStart],
+		[`form:${key}`, window.start],
 	);
-	const retryAfter = Math.max(1, Math.ceil((windowStart.getTime() + windowSeconds * 1000 - now) / 1000));
-	// Now and then, drop counters from old windows so the table stays small.
 	if (Math.random() < 0.01) {
 		await pool.query(`DELETE FROM rate_limit_counters WHERE window_start < now() - interval '1 day'`);
 	}
-	return { ok: rows[0]!.count <= limit, retryAfter };
+	return { ok: rows[0]!.count <= limit, retryAfter: window.retryAfter };
 }
 
-// Reads the whole-form counter without adding to it, so rejected requests don't use up the form's limit.
-async function formCount(windowSeconds: number): Promise<{ count: number; retryAfter: number }> {
-	const now = Date.now();
-	const windowStart = new Date(Math.floor(now / 1000 / windowSeconds) * windowSeconds * 1000);
-	const { rows } = await pool.query<{ count: number }>(
-		`SELECT count FROM rate_limit_counters WHERE key = 'form:all' AND window_start = $1`,
-		[windowStart],
+async function store(submission: Submission): Promise<{ id: string | null; retryAfter: number }> {
+	const window = currentWindow(FORM_WINDOW_SECONDS);
+	const { rows } = await pool.query<{ id: string }>(
+		`WITH slot AS (
+		   INSERT INTO rate_limit_counters (key, window_start, count)
+		   VALUES ('form:all', $1, 1)
+		   ON CONFLICT (key) DO UPDATE SET
+		     count = CASE
+		       WHEN rate_limit_counters.window_start = EXCLUDED.window_start
+		       THEN rate_limit_counters.count + 1
+		       ELSE 1
+		     END,
+		     window_start = EXCLUDED.window_start
+		   WHERE rate_limit_counters.window_start <> EXCLUDED.window_start
+		      OR rate_limit_counters.count < $2
+		   RETURNING 1
+		 )
+		 INSERT INTO form_submissions (email, name, message)
+		 SELECT $3, $4, $5 FROM slot
+		 RETURNING id`,
+		[window.start, FORM_LIMIT, submission.email, submission.name, submission.message],
 	);
-	const retryAfter = Math.max(1, Math.ceil((windowStart.getTime() + windowSeconds * 1000 - now) / 1000));
-	return { count: rows[0]?.count ?? 0, retryAfter };
+	return { id: rows[0]?.id ?? null, retryAfter: window.retryAfter };
 }
 
-// Counter keys hold a hash, not the address itself.
 function hashKey(value: string): string {
 	return createHash("sha256").update(value).digest("hex").slice(0, 32);
 }
 
-// Slack reads <, >, and & as formatting (<!channel> pings everyone), so escape them.
 function slackEscape(value: string): string {
 	return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-// The one place that talks to Slack. Swap this for another channel if you like.
 async function notify(submission: Submission, id: string): Promise<boolean> {
 	const url = process.env.SLACK_WEBHOOK_URL;
 	if (!url) return false;
@@ -186,6 +199,7 @@ async function notify(submission: Submission, id: string): Promise<boolean> {
 			body: JSON.stringify({ text: lines.join("\n") }),
 			signal: AbortSignal.timeout(5_000),
 		});
+		if (!res.ok) console.error(`[handle-form-submissions] Slack returned ${res.status}`);
 		return res.ok;
 	} catch (error) {
 		console.error("[handle-form-submissions] Slack notification failed:", error);
@@ -193,7 +207,6 @@ async function notify(submission: Submission, id: string): Promise<boolean> {
 	}
 }
 
-// With FORM_SUBMIT_TOKEN set, only your server can submit. Without it, browsers post directly.
 const requireToken = async (c: Context, next: () => Promise<void>) => {
 	const token = process.env.FORM_SUBMIT_TOKEN;
 	if (token) {
@@ -206,7 +219,6 @@ const requireToken = async (c: Context, next: () => Promise<void>) => {
 };
 
 const app = new Hono({
-	// Collapse "//" so a base URL copied with its trailing slash still matches.
 	getPath: (request) => new URL(request.url).pathname.replace(/\/{2,}/g, "/"),
 });
 
@@ -219,7 +231,6 @@ app.get("/", (c) =>
 	}),
 );
 
-// A browser origin that isn't allowed gets 403. Requests without an Origin header are allowed.
 app.use("/submit", async (c, next) => {
 	const origin = c.req.header("origin");
 	const allowed = allowedOrigins();
@@ -249,11 +260,11 @@ app.post(
 	requireToken,
 	bodyLimit({
 		maxSize: MAX_BODY_BYTES,
-		onError: (c) => c.json({ error: `Send a JSON object or form fields, at most ${MAX_BODY_BYTES} bytes` }, 400),
+		onError: (c) => c.json({ error: `Body must be at most ${MAX_BODY_BYTES} bytes` }, 413),
 	}),
 	async (c) => {
 		const body = await readFields(c);
-		if (!body) return c.json({ error: `Send a JSON object or form fields, at most ${MAX_BODY_BYTES} bytes` }, 400);
+		if (!body) return c.json({ error: "Send a JSON object or form fields" }, 400);
 
 		const trap = body[HONEYPOT_FIELD];
 		if (trap !== undefined && trap !== null && trap !== "") {
@@ -266,24 +277,16 @@ app.post(
 
 		await ensureSchema();
 
-		// Check the narrow limits first and stop at the first one that blocks, so a flood from one
-		// address only uses up that address's limit. The whole-form limit counts accepted submissions only.
-		const ip = c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || c.req.header("x-real-ip")?.trim();
+		const ip = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
 		if (ip) {
 			const byIp = await allow(`ip:${hashKey(ip)}`, IP_LIMIT, IP_WINDOW_SECONDS);
 			if (!byIp.ok) return tooMany(c, byIp.retryAfter);
 		}
 		const byEmail = await allow(`email:${hashKey(submission.email)}`, EMAIL_LIMIT, EMAIL_WINDOW_SECONDS);
 		if (!byEmail.ok) return tooMany(c, byEmail.retryAfter);
-		const form = await formCount(FORM_WINDOW_SECONDS);
-		if (form.count >= FORM_LIMIT) return tooMany(c, form.retryAfter);
 
-		const { rows } = await pool.query<{ id: string }>(
-			`INSERT INTO form_submissions (email, name, message) VALUES ($1, $2, $3) RETURNING id`,
-			[submission.email, submission.name, submission.message],
-		);
-		const id = rows[0]!.id;
-		await allow("all", FORM_LIMIT, FORM_WINDOW_SECONDS);
+		const { id, retryAfter } = await store(submission);
+		if (!id) return tooMany(c, retryAfter);
 
 		const notified = await notify(submission, id);
 		if (notified) {
@@ -298,7 +301,7 @@ function tooMany(c: Context, retryAfter: number) {
 	return c.json({ error: "Too many submissions. Try again later." }, 429, { "retry-after": String(retryAfter) });
 }
 
-app.all("/submit", (c) => c.json({ error: "Use POST" }, 405));
+app.all("/submit", (c) => c.json({ error: "Use POST" }, 405, { allow: "POST, OPTIONS" }));
 
 app.onError((error, c) => {
 	console.error("[handle-form-submissions] failed:", error);

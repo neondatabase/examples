@@ -98,15 +98,29 @@ Post the form with `fetch`. Include a hidden honeypot field named `website`: peo
 </script>
 ```
 
-A plain HTML form with `action` set to the function URL also works, because the function reads URL-encoded fields too. The browser then shows the JSON response, so use `fetch` for a better page.
+The function also reads URL-encoded and multipart fields, so `body: new FormData(event.target)` works without the `content-type` header. A plain HTML form with `action` set to the function URL works too, but the browser then shows the JSON response, so use `fetch` for a better page.
+
+## Errors
+
+Every error is JSON with an `error` message.
+
+| Status | When |
+| --- | --- |
+| `400` | The body isn't a JSON object or form fields, the honeypot field is filled in, the email is invalid, or a field is too long. |
+| `401` | `FORM_SUBMIT_TOKEN` is set and the bearer token is missing or wrong. |
+| `403` | The `Origin` header isn't in `ALLOWED_ORIGINS`. |
+| `405` | A method other than `POST` or `OPTIONS` on `/submit`. |
+| `413` | The body is larger than 20,000 bytes. |
+| `429` | A rate limit was hit. `Retry-After` gives the seconds until the window resets. |
+| `503` | `FORM_SUBMIT_TOKEN` is shorter than 32 characters, or Postgres is unreachable. |
 
 ## How it works
 
 1. A browser request from an origin that isn't in `ALLOWED_ORIGINS` gets `403`. Browsers always send an `Origin` header on these posts. Requests without one, such as from `curl` or a server, are allowed. When `FORM_SUBMIT_TOKEN` is set, the function also checks the bearer token in constant time and rejects a missing or wrong one with `401`.
 2. A non-empty `website` field returns `400` without storing anything.
 3. The email is trimmed and lowercased, and the name and message are checked for length.
-4. Three fixed-window limits apply, checked in this order: 10 submissions per IP address every 10 minutes, 5 per email address every 10 minutes, and 200 accepted submissions per hour for the whole form. The first limit that's exceeded returns `429` with `Retry-After`, and the later ones aren't counted, so a flood from one address doesn't use up the form's limit. The counters use the same atomic Postgres upsert as `rate-limit-postgres`, and store a hash of each address rather than the address itself.
-5. The row goes into `form_submissions`, then the function posts a summary to Slack, with `<`, `>`, and `&` escaped so a submission can't ping a channel or add links. If Slack fails, the row is still stored, `notified` is `false`, and `notified_at` stays empty.
+4. Three fixed-window limits apply, checked in this order: 10 submissions per IP address every 10 minutes, 5 per email address every 10 minutes, and 200 accepted submissions per hour for the whole form. The first limit that's exceeded returns `429` with `Retry-After`, and the later ones aren't counted, so a flood from one address doesn't use up the form's limit. The counters use the same atomic Postgres upsert as `rate-limit-postgres`, and store a hash of each address rather than the address itself. The IP address is the first `X-Forwarded-For` entry, which Neon sets to the real client address on deployed Functions.
+5. The row goes into `form_submissions` in the same statement that takes a slot from the whole-form limit, so concurrent submissions can't go past it. Then the function posts a summary to Slack, with `<`, `>`, and `&` escaped so a submission can't ping a channel or add links. If Slack fails, the row is still stored, `notified` is `false`, and `notified_at` stays empty.
 
 ## Ways to adapt it
 
