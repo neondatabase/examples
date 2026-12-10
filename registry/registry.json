@@ -488,6 +488,16 @@
 			"description": "Let signed-in users upload a profile photo. A Managed Better Auth JWT gates the upload URL, and a storage trigger crops each new image to a square and saves its key on the user's row in Postgres.",
 			"path": "upload-user-avatar/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "lobstr-io",
+			"provider": "lobstr.io",
+			"title": "lobstr.io web data",
+			"description": "Get structured data from websites with lobstr.io: places and reviews, hotels, homes and other listings, products, news, posts and profiles, one page of JSON records per call.",
+			"path": "lobstr-io/template.json",
+			"categories": ["community"],
+			"logo": "https://www.lobstr.io/favico.svg",
+			"website": "https://www.lobstr.io/"
 		}
 	]
 }
