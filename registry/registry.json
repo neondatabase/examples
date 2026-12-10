@@ -338,8 +338,131 @@
 			"id": "software-factory",
 			"provider": "Neon",
 			"title": "Software factory",
-			"description": "Coding agents in Freestyle VMs fix Sentry errors, implement GitHub issues, and review pull requests, run by a cron trigger on one Neon Function with an MCP server.",
+			"description": "A starting point for your own software factory on one Neon Function. Its example signals have coding agents in Freestyle VMs fix Sentry errors, implement GitHub issues, and review pull requests.",
 			"path": "software-factory/template.json",
+			"categories": ["first-party"],
+			"featured": true
+		},
+		{
+			"id": "improve-text",
+			"provider": "Neon",
+			"title": "Rewrite, proofread, and translate text with AI",
+			"description": "Rewrite, proofread, shorten, simplify, translate, and summarize text through AI Gateway, streamed back to the caller. Each route requires a Managed Better Auth JWT, and each user gets a daily request limit.",
+			"path": "improve-text/template.json",
+			"categories": ["first-party"]
+		},
+		{
+			"id": "answer-support-questions",
+			"provider": "Neon",
+			"title": "Support chatbot that answers from your docs",
+			"description": "Index your help center or Markdown files into pgvector, then answer customer questions with cited sources through AI Gateway. Unanswered questions go to your team in Slack.",
+			"path": "answer-support-questions/template.json",
+			"categories": ["first-party"]
+		},
+		{
+			"id": "scrape-web-page",
+			"provider": "Neon",
+			"title": "Get the main content of a web page as Markdown",
+			"description": "Fetch a URL, extract the readable article with its title and main image as Markdown, and optionally save it to Postgres. Requires a Managed Better Auth JWT.",
+			"path": "scrape-web-page/template.json",
+			"categories": ["first-party"]
+		},
+		{
+			"id": "receive-webhooks",
+			"provider": "Neon",
+			"title": "Receive webhooks and store them in Postgres",
+			"description": "Verify HMAC-signed webhooks, store each delivery once in Postgres, process it after the response, and replay stored events.",
+			"path": "receive-webhooks/template.json",
+			"categories": ["first-party"]
+		},
+		{
+			"id": "handle-form-submissions",
+			"provider": "Neon",
+			"title": "Store form submissions and notify Slack",
+			"description": "Validate contact or waitlist form posts, block honeypot and flood traffic, store each submission in Postgres, and post it to a Slack channel.",
+			"path": "handle-form-submissions/template.json",
+			"categories": ["first-party"]
+		},
+		{
+			"id": "send-welcome-email",
+			"provider": "Neon",
+			"title": "Send a welcome email with Resend",
+			"description": "Handle the Managed Better Auth user.created webhook, send one welcome email per user through Resend, and record each send in Postgres.",
+			"path": "send-welcome-email/template.json",
+			"categories": ["first-party"]
+		},
+		{
+			"id": "screen-signups",
+			"provider": "Neon",
+			"title": "Screen sign-ups by email domain",
+			"description": "Allow or reject each Managed Better Auth sign-up by email domain, with an allowed-domain list and a blocklist of disposable email providers, before the user is created.",
+			"path": "screen-signups/template.json",
+			"categories": ["first-party"]
+		},
+		{
+			"id": "send-daily-report",
+			"provider": "Neon",
+			"title": "Send a daily database report to Slack or email",
+			"description": "On a schedule, run read-only SQL over the last 24 hours and send a summary to Slack or by email with Resend.",
+			"path": "send-daily-report/template.json",
+			"categories": ["first-party"]
+		},
+		{
+			"id": "aggregate-daily-stats",
+			"provider": "Neon",
+			"title": "Roll up daily stats in Postgres",
+			"description": "On a schedule, roll the previous day's orders into a daily_stats table with an idempotent upsert, and serve date ranges from that table.",
+			"path": "aggregate-daily-stats/template.json",
+			"categories": ["observability", "api"]
+		},
+		{
+			"id": "delete-old-data",
+			"provider": "Neon",
+			"title": "Delete old rows on a schedule",
+			"description": "On a schedule, delete rows older than a retention period from the tables you list, in batches, and optionally archive each batch to Object Storage first.",
+			"path": "delete-old-data/template.json",
+			"categories": ["first-party"]
+		},
+		{
+			"id": "export-csv",
+			"provider": "Neon",
+			"title": "Export a user's rows as CSV",
+			"description": "Let a signed-in user download their own rows as CSV. Small exports come back directly, and large ones are written to Object Storage with a download link.",
+			"path": "export-csv/template.json",
+			"categories": ["first-party"]
+		},
+		{
+			"id": "show-live-notifications",
+			"provider": "Neon",
+			"title": "Show live notifications with Realtime",
+			"description": "Insert notifications in Postgres and push them to each signed-in user's open app with Neon Realtime. Marking one as read removes it from the live list without a refresh.",
+			"path": "show-live-notifications/template.json",
+			"categories": ["first-party"]
+		},
+		{
+			"id": "show-job-progress",
+			"provider": "Neon",
+			"title": "Show job progress with Realtime",
+			"description": "Run a long job in a function that writes its progress to Postgres. The app subscribes to the job's row with Neon Realtime and moves a progress bar as the job runs, without polling.",
+			"path": "show-job-progress/template.json",
+			"categories": ["first-party"]
+		},
+		{
+			"id": "nodecode",
+			"provider": "Nodecode",
+			"title": "Run zero-data-retention AI with Nodecode",
+			"description": "Call Nodecode's memory-only zero-data-retention API (Cyber v1 chat, Decide v1 classification, Image v1 generation, and live model pricing) from a Neon Function.",
+			"path": "nodecode/template.json",
+			"categories": ["community"],
+			"logo": "https://nodecode.ai/icon.svg",
+			"website": "https://nodecode.ai/"
+		},
+		{
+			"id": "resize-images",
+			"provider": "Neon",
+			"title": "Resize images to fit your layout",
+			"description": "Resize an image from an Object Storage bucket to the width and height you ask for, cache the result in the bucket, and return it.",
+			"path": "resize-images/template.json",
 			"categories": ["first-party"]
 		},
 		{
