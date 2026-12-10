@@ -1,0 +1,64 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "software-factory",
+	"provider": "Neon",
+	"title": "Software factory",
+	"description": "A starting point for your own software factory: a Neon Function turns signals into coding-agent jobs in Freestyle VMs. The example signals fix Sentry errors, implement GitHub issues, and review pull requests, and you add, remove, or change them in code. A cron trigger runs the factory every minute, jobs live in Postgres, and an MCP server lists and starts them.",
+	"categories": ["agents", "ai"],
+	"layout": "router",
+	"dependencies": [
+		"@modelcontextprotocol/server@2.4.0",
+		"@neon/functions@0.11.0",
+		"@types/pg@8.23.1",
+		"freestyle@0.2.24",
+		"pg@8.23.1",
+		"zod@4.6.7"
+	],
+	"environment": [
+		{
+			"name": "GITHUB_REPO",
+			"description": "The repository the factory works on, as owner/name.",
+			"required": true
+		},
+		{
+			"name": "GITHUB_TOKEN",
+			"description": "A fine-grained token for that repository only, with read and write access to Contents, Issues, and Pull requests.",
+			"required": true
+		},
+		{
+			"name": "SENTRY_ORG",
+			"description": "The Sentry organization slug of the project that reports the app's errors.",
+			"required": true
+		},
+		{
+			"name": "SENTRY_PROJECT",
+			"description": "The Sentry project slug that reports the app's errors.",
+			"required": true
+		},
+		{
+			"name": "SENTRY_TOKEN",
+			"description": "A Sentry token with event:read and event:write, so the factory can resolve the issues it fixes.",
+			"required": true
+		},
+		{
+			"name": "FREESTYLE_API_KEY",
+			"description": "A Freestyle API key: npx freestyle@latest login, then npx freestyle@latest tokens create factory.",
+			"required": true
+		},
+		{
+			"name": "FACTORY_TOKEN",
+			"description": "MCP clients send this as Authorization: Bearer <token>. At least 32 characters, for example from openssl rand -hex 32.",
+			"required": true
+		},
+		{
+			"name": "SENTRY_AUTO_MERGE",
+			"description": "true merges Sentry fixes and resolves their issues without review. Leave it unset for an app whose DSN is public, such as any browser app.",
+			"required": false
+		}
+	],
+	"features": [
+		"ai-gateway",
+		"postgres",
+		{ "id": "function-triggers", "types": ["schedule"] }
+	]
+}

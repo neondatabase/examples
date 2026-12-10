@@ -1,0 +1,28 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "upload-user-avatar",
+	"provider": "Neon",
+	"title": "Upload profile photos as square avatars",
+	"description": "Let signed-in users upload a profile photo. A Managed Better Auth JWT gates the upload URL, and a storage trigger crops each new image to a square and saves its key on the user's row in Postgres.",
+	"categories": ["auth", "storage"],
+	"layout": "router",
+	"dependencies": [
+		"@aws-sdk/client-s3@3.1156.0",
+		"@aws-sdk/s3-request-presigner@3.1156.0",
+		"@hono/zod-validator@0.9.1",
+		"@neon/functions@0.11.0",
+		"@types/pg@8.23.1",
+		"hono@4.13.18",
+		"jose@6.2.12",
+		"pg@8.23.1",
+		"sharp@0.35.5",
+		"zod@4.6.7"
+	],
+	"environment": [],
+	"features": [
+		"auth",
+		"object-storage",
+		"postgres",
+		{ "id": "function-triggers", "types": ["storage_object_created"] }
+	]
+}
