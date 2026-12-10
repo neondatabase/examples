@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { createPublicKey, verify } from "node:crypto";
 
 // The rule set. Edit these two lists to change who can sign up.
@@ -20,6 +21,7 @@ const BLOCKED_DOMAINS: string[] = [
 
 const MAX_AGE_MS = 5 * 60 * 1000;
 const KEY_REFRESH_MS = 30 * 1000;
+const MAX_BODY_BYTES = 64_000;
 
 type SigningKey = { kid: string; kty: string; crv?: string; x?: string };
 type NeonAuthEvent = {
@@ -34,9 +36,11 @@ let keysFetchedAt = 0;
 
 class KeysUnavailable extends Error {}
 
-// Matches the domain itself or any subdomain of it.
 function matchesDomain(domain: string, list: string[]): boolean {
-	return list.some((item) => domain === item || domain.endsWith(`.${item}`));
+	return list.some((entry) => {
+		const item = entry.trim().toLowerCase();
+		return domain === item || domain.endsWith(`.${item}`);
+	});
 }
 
 function decide(email: string | undefined): Decision {
@@ -60,8 +64,7 @@ function decide(email: string | undefined): Decision {
 	if (matchesDomain(domain, BLOCKED_DOMAINS)) {
 		return {
 			allowed: false,
-			error_message:
-				"Sign-ups from this email provider are not allowed. Use another email address.",
+			error_message: "Sign-ups from this email provider are not allowed. Use another email address.",
 			error_code: "DOMAIN_BLOCKED",
 		};
 	}
@@ -89,30 +92,20 @@ async function publicKeyFor(kid: string, jwksUrl: string) {
 	return createPublicKey({ key: jwk, format: "jwk" });
 }
 
-// Checks the Ed25519 detached JWS that Managed Better Auth sends with each webhook.
-// Neon Functions strip X-Neon-* headers, so the Neon-Better-Auth-* names are the ones that arrive.
-async function verifyWebhook(
-	rawBody: string,
-	headers: Headers,
-	jwksUrl: string,
-): Promise<NeonAuthEvent> {
-	const header = (name: string) =>
-		headers.get(`neon-better-auth-${name}`) ?? headers.get(`x-neon-${name}`);
-	const signature = header("signature");
-	const kid = header("signature-kid");
-	const timestamp = header("timestamp");
-	if (!signature || !kid || !timestamp) throw new Error("Missing Neon signature headers");
+// Neon Functions strip X-Neon-* headers, so only the Neon-Better-Auth-* set arrives.
+async function verifyWebhook(rawBody: string, headers: Headers, jwksUrl: string): Promise<NeonAuthEvent> {
+	const signature = headers.get("neon-better-auth-signature");
+	const kid = headers.get("neon-better-auth-signature-kid");
+	const timestamp = headers.get("neon-better-auth-timestamp");
+	if (!signature || !kid || !timestamp) throw new Error("Missing Neon-Better-Auth signature headers");
 
 	const age = Date.now() - Number(timestamp);
-	if (!Number.isFinite(age) || Math.abs(age) > MAX_AGE_MS)
-		throw new Error("Webhook timestamp too old");
+	if (!Number.isFinite(age) || Math.abs(age) > MAX_AGE_MS) throw new Error("Webhook timestamp too old");
 
 	const [jwsHeader, emptyPayload, jwsSignature] = signature.split(".");
 	if (emptyPayload !== "" || !jwsSignature) throw new Error("Expected a detached JWS signature");
 
-	const payload = Buffer.from(
-		`${timestamp}.${Buffer.from(rawBody).toString("base64url")}`,
-	).toString("base64url");
+	const payload = Buffer.from(`${timestamp}.${Buffer.from(rawBody).toString("base64url")}`).toString("base64url");
 	const valid = verify(
 		null,
 		Buffer.from(`${jwsHeader}.${payload}`),
@@ -125,7 +118,6 @@ async function verifyWebhook(
 }
 
 const app = new Hono({
-	// Collapse "//" so a base URL copied with its trailing slash still matches.
 	getPath: (request) => new URL(request.url).pathname.replace(/\/{2,}/g, "/"),
 });
 
@@ -136,28 +128,33 @@ app.get("/", (c) =>
 	}),
 );
 
-app.post("/before-create", async (c) => {
-	const jwksUrl = process.env.NEON_AUTH_JWKS_URL;
-	if (!jwksUrl) return c.json({ error: "Enable Managed Better Auth on this branch" }, 503);
+app.post(
+	"/before-create",
+	bodyLimit({
+		maxSize: MAX_BODY_BYTES,
+		onError: (c) => c.json({ error: `Body must be at most ${MAX_BODY_BYTES} bytes` }, 413),
+	}),
+	async (c) => {
+		const jwksUrl = process.env.NEON_AUTH_JWKS_URL;
+		if (!jwksUrl) return c.json({ error: "Managed Better Auth isn't set up. Run neon deploy." }, 503);
 
-	let event: NeonAuthEvent;
-	try {
-		event = await verifyWebhook(await c.req.text(), c.req.raw.headers, jwksUrl);
-	} catch (error) {
-		// Any failure here rejects the sign-up, which is the safe default for a blocking webhook.
-		// Keep the reason in the logs, not in the response to an unauthenticated caller.
-		console.warn("[screen-signups] rejected webhook:", (error as Error).message);
-		return error instanceof KeysUnavailable
-			? c.json({ error: "Signing keys unavailable" }, 502)
-			: c.json({ error: "Invalid webhook" }, 401);
-	}
+		let event: NeonAuthEvent;
+		try {
+			event = await verifyWebhook(await c.req.text(), c.req.raw.headers, jwksUrl);
+		} catch (error) {
+			console.warn("[screen-signups] rejected webhook:", (error as Error).message);
+			return error instanceof KeysUnavailable
+				? c.json({ error: "Signing keys unavailable" }, 502)
+				: c.json({ error: "Invalid webhook" }, 401);
+		}
 
-	if (event.event_type !== "user.before_create") return c.json({ ignored: event.event_type });
+		if (event.event_type !== "user.before_create") return c.json({ ignored: event.event_type });
 
-	return c.json(decide(event.user?.email));
-});
+		return c.json(decide(event.user?.email));
+	},
+);
 
-app.all("/before-create", (c) => c.json({ error: "Use POST" }, 405));
+app.all("/before-create", (c) => c.json({ error: "Use POST" }, 405, { allow: "POST" }));
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));
 
