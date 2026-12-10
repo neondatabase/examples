@@ -390,6 +390,14 @@
 			"description": "Handle the Managed Better Auth user.created webhook, send one welcome email per user through Resend, and record each send in Postgres.",
 			"path": "send-welcome-email/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "screen-signups",
+			"provider": "Neon",
+			"title": "Screen sign-ups by email domain",
+			"description": "Allow or reject each Managed Better Auth sign-up by email domain, with an allowed-domain list and a blocklist of disposable email providers, before the user is created.",
+			"path": "screen-signups/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
