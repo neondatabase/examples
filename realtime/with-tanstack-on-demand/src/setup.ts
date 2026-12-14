@@ -12,7 +12,54 @@ try {
     priority integer NOT NULL
   ); ALTER TABLE on_demand_demo_tasks REPLICA IDENTITY FULL;
   INSERT INTO on_demand_demo_tasks (workspace_id, title, category, completed, priority)
-  SELECT 7, (ARRAY['Plan meals for the week', 'Book a dentist appointment', 'Water the plants', 'Pick up groceries', 'Send the project update', 'Back up holiday photos', 'Schedule a catch-up with Alex', 'Return library books', 'Tidy the desk', 'Go for an evening walk'])[((n - 1) % 10) + 1] || CASE WHEN n > 10 THEN ' · ' || ((n - 1) / 10 + 1) ELSE '' END, (ARRAY['Engineering','Planning','Support'])[(n % 3) + 1], n % 5 = 0, (n * 17) % 100
+  SELECT 7, (ARRAY[
+    'Draft the invitation for the',
+    'Review the budget for the',
+    'Book a venue for the',
+    'Choose a menu for the',
+    'Find volunteers for the',
+    'Prepare a checklist for the',
+    'Design a poster for the',
+    'Order supplies for the',
+    'Confirm the schedule for the',
+    'Arrange transport for the',
+    'Send reminders for the',
+    'Plan the seating for the',
+    'Check accessibility for the',
+    'Organize equipment for the',
+    'Set up registration for the',
+    'Prepare name badges for the',
+    'Make a playlist for the',
+    'Arrange photography for the',
+    'Write a welcome message for the',
+    'Plan the cleanup for the'
+  ])[((n - 1) % 20) + 1] || ' ' || (ARRAY[
+    'neighborhood picnic',
+    'school fundraiser',
+    'book club meetup',
+    'garden party',
+    'charity dinner',
+    'summer barbecue',
+    'craft workshop',
+    'community breakfast',
+    'team retreat',
+    'holiday market',
+    'film night',
+    'art exhibition',
+    'family reunion',
+    'volunteer lunch',
+    'music evening',
+    'cooking class',
+    'board game night',
+    'welcome reception',
+    'harvest festival',
+    'science fair',
+    'poetry reading',
+    'sports club celebration',
+    'spring fair',
+    'photography workshop',
+    'winter gathering'
+  ])[((n - 1) / 20) + 1], (ARRAY['Engineering','Planning','Support'])[(n % 3) + 1], n % 5 = 0, (n * 17) % 100
   FROM generate_series(1,500) AS n
   WHERE NOT EXISTS (SELECT 1 FROM on_demand_demo_tasks WHERE workspace_id = 7);
   INSERT INTO on_demand_demo_tasks (workspace_id, title, category, completed, priority)
