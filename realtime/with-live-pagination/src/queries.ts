@@ -2,24 +2,39 @@ import './load-env';
 import {
   createRealtime,
   createQueryHandler,
-  rawSql,
   createPaginationSubsetSealer,
 } from '@neon/realtime/server';
-
-import type { Task, TodoFilter } from './schema';
+import { drizzleAdapter } from '@neon/realtime-drizzle';
+import { and, eq } from 'drizzle-orm';
+import { db } from './db';
+import { todos } from './schema';
+import type { TodoFilter } from './schema';
 
 const secret = process.env.NEON_REALTIME_SECRET;
 if (!secret) throw new Error('Set NEON_REALTIME_SECRET in .env.local');
-const realtime = createRealtime({ secret, db: process.env.NEON_REALTIME_DATABASE ?? 'postgres' });
+const realtime = createRealtime({
+  secret,
+  db: process.env.NEON_REALTIME_DATABASE ?? 'postgres',
+  adapter: drizzleAdapter(),
+});
 
 // Each filter keeps the workspace authorization in its unordered parent.
 export function sealTasks(status: TodoFilter) {
   const query = realtime.query(
-    rawSql<Task>(
-      'SELECT id, title, category, completed FROM pagination_demo_tasks WHERE workspace_id = $1' +
-        (status === 'all' ? '' : ' AND completed = $2'),
-      status === 'all' ? [7] : [7, status === 'done'],
-    ),
+    db
+      .select({
+        id: todos.id,
+        title: todos.title,
+        category: todos.category,
+        completed: todos.completed,
+      })
+      .from(todos)
+      .where(
+        and(
+          eq(todos.workspaceId, 7),
+          status === 'all' ? undefined : eq(todos.completed, status === 'done'),
+        ),
+      ),
   );
   const sealSubset = createPaginationSubsetSealer(query, {
     validate(demand) {

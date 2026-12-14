@@ -4,18 +4,18 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { validator } from 'hono/validator';
 import { honoQueryHandler } from '@neon/realtime/hono';
-import { Pool } from 'pg';
+import { and, count, eq, not, sql } from 'drizzle-orm';
+import { db, pool } from './db';
+import { todos } from './schema';
 import { sealTasks } from './queries';
-
-if (!process.env.DATABASE_URL) throw new Error('Set DATABASE_URL in .env.local');
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
 export const app = new Hono()
   .get('/api/config', async (c) => {
-    const { rows } = await pool.query<{ total: number }>(
-      'SELECT count(*)::int AS total FROM pagination_demo_tasks WHERE workspace_id = 7',
-    );
-    return c.json({ total: rows[0].total });
+    const [result] = await db
+      .select({ total: count() })
+      .from(todos)
+      .where(eq(todos.workspaceId, 7));
+    return c.json(result);
   })
   .post(
     '/api/tasks/live/:status',
@@ -42,11 +42,11 @@ export const app = new Hono()
     }),
     async (c) => {
       const input = c.req.valid('json');
-      const { rows } = await pool.query<{ id: number; txid: string }>(
-        'INSERT INTO pagination_demo_tasks (workspace_id, title, category, completed) VALUES (7, $1, $2, false) RETURNING id, pg_current_xact_id()::text AS txid',
-        [input.title.trim(), 'Engineering'],
-      );
-      return c.json(rows[0], 201);
+      const [result] = await db
+        .insert(todos)
+        .values({ workspaceId: 7, title: input.title, category: 'Engineering' })
+        .returning({ id: todos.id, txid: sql<string>`pg_current_xact_id()::text` });
+      return c.json(result, 201);
     },
   )
   .patch(
@@ -65,22 +65,23 @@ export const app = new Hono()
       const id = Number(c.req.param('id'));
       if (!Number.isSafeInteger(id) || id < 1)
         return c.json({ error: 'Expected an integer id' }, 400);
-      const { rows } = await pool.query<{ txid: string }>(
-        'UPDATE pagination_demo_tasks SET completed = NOT completed WHERE id = $1 AND workspace_id = 7 RETURNING pg_current_xact_id()::text AS txid',
-        [id],
-      );
-      return rows[0] ? c.json(rows[0]) : c.json({ error: 'Task not found' }, 404);
+      const [result] = await db
+        .update(todos)
+        .set({ completed: not(todos.completed) })
+        .where(and(eq(todos.id, id), eq(todos.workspaceId, 7)))
+        .returning({ txid: sql<string>`pg_current_xact_id()::text` });
+      return result ? c.json(result) : c.json({ error: 'Task not found' }, 404);
     },
   )
   .delete('/api/tasks/:id', async (c) => {
     const id = Number(c.req.param('id'));
     if (!Number.isSafeInteger(id) || id < 1)
       return c.json({ error: 'Expected an integer id' }, 400);
-    const { rows } = await pool.query<{ txid: string }>(
-      'DELETE FROM pagination_demo_tasks WHERE id = $1 AND workspace_id = 7 RETURNING pg_current_xact_id()::text AS txid',
-      [id],
-    );
-    return rows[0] ? c.json(rows[0]) : c.json({ error: 'Task not found' }, 404);
+    const [result] = await db
+      .delete(todos)
+      .where(and(eq(todos.id, id), eq(todos.workspaceId, 7)))
+      .returning({ txid: sql<string>`pg_current_xact_id()::text` });
+    return result ? c.json(result) : c.json({ error: 'Task not found' }, 404);
   });
 export type AppType = typeof app;
 app.onError((error, c) => {
@@ -88,7 +89,7 @@ app.onError((error, c) => {
   console.error(error.message);
   return c.json({ error: error.message }, 500);
 });
-await pool.query('SELECT 1');
+await db.execute(sql`SELECT 1`);
 const server = serve({
   fetch: app.fetch,
   hostname: '127.0.0.1',
