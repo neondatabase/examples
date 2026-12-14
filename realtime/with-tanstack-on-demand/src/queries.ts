@@ -1,18 +1,30 @@
 import './load-env';
-import { createRealtime, createQueryHandler, rawSql } from '@neon/realtime/server';
+import { createRealtime, createQueryHandler } from '@neon/realtime/server';
+import { drizzleAdapter } from '@neon/realtime-drizzle';
 import { createSubsetSealer } from '@neon/realtime-tanstack/server';
-import type { Task } from './schema';
+import { eq } from 'drizzle-orm';
+import { db } from './db';
+import { todos } from './schema';
 
 const secret = process.env.NEON_REALTIME_SECRET;
 if (!secret) throw new Error('Set NEON_REALTIME_SECRET in .env.local');
-const realtime = createRealtime({ secret, db: process.env.NEON_REALTIME_DATABASE ?? 'postgres' });
+const realtime = createRealtime({
+  secret,
+  db: process.env.NEON_REALTIME_DATABASE ?? 'postgres',
+  adapter: drizzleAdapter(),
+});
 
 // The parent is unordered; the consumer chooses its subset and ordering.
 const query = realtime.query(
-  rawSql<Task>(
-    'SELECT id, title, category, completed FROM on_demand_demo_tasks WHERE workspace_id = $1',
-    [7],
-  ),
+  db
+    .select({
+      id: todos.id,
+      title: todos.title,
+      category: todos.category,
+      completed: todos.completed,
+    })
+    .from(todos)
+    .where(eq(todos.workspaceId, 7)),
 );
 
 const sealSubset = createSubsetSealer(query);

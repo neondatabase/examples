@@ -21,7 +21,7 @@ For unreleased SDKs, use this command **instead** to install candidate tarballs
 and the other dependencies together:
 
 ```sh
-npm install --no-save /path/to/realtime-preview.tgz /path/to/realtime-tanstack-preview.tgz
+npm install --no-save /path/to/realtime-preview.tgz /path/to/realtime-tanstack-preview.tgz /path/to/realtime-drizzle-preview.tgz
 ```
 
 ```sh
@@ -52,7 +52,7 @@ Realtime collection. The app provides the parser preset when constructing its
 Realtime client.
 
 [`web/src/app.tsx`](web/src/app.tsx) defines the filtered, ordered live query with
-React's `useLiveInfiniteQuery` hook:
+TanStack DB's `useLiveInfiniteQuery` React hook:
 
 ```tsx
 const {
@@ -79,7 +79,29 @@ keys so loading and unrelated live updates preserve focus and scroll position.
 [`src/queries.ts`](src/queries.ts) defines the authorized unordered parent and
 `createSubsetSealer(query)`. [`web/src/transport.ts`](web/src/transport.ts)
 forwards typed envelopes through Hono RPC, and [`src/server.ts`](src/server.ts)
-serves the handler and todo mutations.
+serves the handler and todo mutations using Drizzle. The sealed row type is
+inferred from the select; there is no separately maintained row interface.
+
+```ts
+const realtime = createRealtime({ secret, db: 'postgres', adapter: drizzleAdapter() });
+const query = realtime.query(
+  db
+    .select({
+      id: todos.id,
+      title: todos.title,
+      category: todos.category,
+      completed: todos.completed,
+    })
+    .from(todos)
+    .where(eq(todos.workspaceId, 7)),
+);
+const sealSubset = createSubsetSealer(query);
+export const sealTasks = createQueryHandler(query, { sealSubset });
+```
+
+[`src/schema.ts`](src/schema.ts) defines the Drizzle table. `npm run db:setup`
+creates this example's table if needed, enables full replica identity, and seeds
+sample todos through Drizzle. It preserves other tables in a shared database.
 
 ```sh
 npm run typecheck
