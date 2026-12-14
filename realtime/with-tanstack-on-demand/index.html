@@ -7,42 +7,7 @@
     <title>Shared todos</title>
   </head>
   <body>
-    <main>
-      <header>
-        <div>
-          <p class="eyebrow">Neon Realtime</p>
-          <h1>Shared todos</h1>
-        </div>
-        <output id="status" role="status">Connecting…</output>
-      </header>
-      <p class="subtitle">Keep track of what needs doing.</p>
-      <form id="add">
-        <input
-          id="title"
-          name="title"
-          aria-label="Todo title"
-          placeholder="What needs doing?"
-          required
-          maxlength="200"
-        />
-        <button class="primary" type="submit">Add item</button>
-      </form>
-      <div class="filters" role="group" aria-label="Filter todos">
-        <button type="button" data-filter="all" aria-pressed="true">All</button>
-        <button type="button" data-filter="open" aria-pressed="false">Active</button>
-        <button type="button" data-filter="done" aria-pressed="false">Completed</button>
-      </div>
-      <div class="error" id="error" role="alert"></div>
-      <ul id="tasks" aria-label="Todos"></ul>
-      <div id="empty" class="empty" hidden>
-        <strong>No todos here</strong><span>Add something to get started.</span>
-      </div>
-      <div id="sentinel" aria-hidden="true"></div>
-      <div class="scroll-footer">
-        <p id="loading" role="status" aria-live="polite">Loading todos…</p>
-        <button id="retry" type="button" hidden>Try again</button>
-      </div>
-    </main>
-    <script type="module" src="/web/src/main.ts"></script>
+    <div id="root"></div>
+    <script type="module" src="/web/src/main.tsx"></script>
   </body>
 </html>

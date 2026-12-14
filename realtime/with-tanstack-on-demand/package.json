@@ -19,7 +19,10 @@
     "ws": "^8.18.1",
     "@neon/realtime-tanstack": "^0.4.0",
     "@tanstack/db": "1.0.0-rc.1.1",
-    "@standard-schema/spec": "^1.1.0"
+    "@standard-schema/spec": "^1.1.0",
+    "@tanstack/react-db": "1.0.0-rc.1.1",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",
@@ -27,7 +30,10 @@
     "prettier": "^3.6.2",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",
-    "vite": "^7.1.12"
+    "vite": "^7.1.12",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@vitejs/plugin-react": "^5.2.0"
   },
   "engines": {
     "node": ">=22"

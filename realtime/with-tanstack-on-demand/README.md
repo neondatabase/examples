@@ -47,24 +47,34 @@ preserves existing todos.
 
 ## Read the code
 
-[`web/src/collection.ts`](web/src/collection.ts) creates an on-demand Realtime
-collection and a TanStack live query with a completion filter and stable ID order.
-The app provides the parser preset when constructing its Realtime client.
+[`web/src/collection.ts`](web/src/collection.ts) creates the shared on-demand
+Realtime collection. The app provides the parser preset when constructing its
+Realtime client.
 
-```ts
-const view = taskView('open', 20);
-await view.preload();
+[`web/src/app.tsx`](web/src/app.tsx) defines the filtered, ordered live query with
+React's `useLiveInfiniteQuery` hook:
 
-// Extend this query when the scroll sentinel approaches the viewport.
-await view.utils.setWindow({ offset: 0, limit: 40 });
+```tsx
+const {
+  data: todos,
+  fetchNextPage,
+  hasNextPage,
+  isFetchingNextPage,
+} = useLiveInfiniteQuery(
+  (q) =>
+    q
+      .from({ task: tasks })
+      .where(({ task }) => (filter === 'all' ? eq(1, 1) : eq(task.completed, filter === 'done')))
+      .orderBy(({ task }) => task.id, { direction: 'desc', stringSort: 'lexical' }),
+  { pageSize: 20 },
+);
 ```
 
-[`web/src/main.ts`](web/src/main.ts) uses `IntersectionObserver` to extend the
-existing query window in batches of twenty. TanStack plans the source demands;
-the app does not build subset SQL or recreate the live query for each batch.
-Changing the filter cleans up the old query before subscribing to its replacement.
-Rows have stable DOM identities so loading and unrelated live updates preserve
-focus and scroll position.
+An `IntersectionObserver` calls `fetchNextPage()` when the end of the list is
+within 800px of the viewport. The hook manages the query window, loading state
+and query lifecycle. TanStack plans the source demands; the app does not build
+subset SQL. Changing the filter starts a new filtered list. Rows use stable React
+keys so loading and unrelated live updates preserve focus and scroll position.
 
 [`src/queries.ts`](src/queries.ts) defines the authorized unordered parent and
 `createSubsetSealer(query)`. [`web/src/transport.ts`](web/src/transport.ts)
