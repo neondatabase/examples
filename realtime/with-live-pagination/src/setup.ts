@@ -8,10 +8,9 @@ try {
     workspace_id integer NOT NULL,
     title text NOT NULL,
     category text NOT NULL,
-    completed boolean NOT NULL DEFAULT false,
-    priority integer NOT NULL
+    completed boolean NOT NULL DEFAULT false
   ); ALTER TABLE pagination_demo_tasks REPLICA IDENTITY FULL;
-  INSERT INTO pagination_demo_tasks (workspace_id, title, category, completed, priority)
+  INSERT INTO pagination_demo_tasks (workspace_id, title, category, completed)
   SELECT 7, (ARRAY[
     'Draft the invitation for the',
     'Review the budget for the',
@@ -59,11 +58,11 @@ try {
     'spring fair',
     'photography workshop',
     'winter gathering'
-  ])[((n - 1) / 20) + 1], (ARRAY['Engineering','Planning','Support'])[(n % 3) + 1], n % 5 = 0, (n * 17) % 100
+  ])[((n - 1) / 20) + 1], (ARRAY['Engineering','Planning','Support'])[(n % 3) + 1], n % 5 = 0
   FROM generate_series(1,500) AS n
   WHERE NOT EXISTS (SELECT 1 FROM pagination_demo_tasks WHERE workspace_id = 7);
-  INSERT INTO pagination_demo_tasks (workspace_id, title, category, completed, priority)
-  SELECT 99, 'Other workspace task ' || n, 'Private', false, 9999
+  INSERT INTO pagination_demo_tasks (workspace_id, title, category, completed)
+  SELECT 99, 'Other workspace task ' || n, 'Private', false
   FROM generate_series(1,3) AS n
   WHERE NOT EXISTS (SELECT 1 FROM pagination_demo_tasks WHERE workspace_id = 99);`);
   console.log(

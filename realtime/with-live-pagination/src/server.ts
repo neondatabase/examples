@@ -43,7 +43,7 @@ export const app = new Hono()
     async (c) => {
       const input = c.req.valid('json');
       const { rows } = await pool.query<{ id: number; txid: string }>(
-        'INSERT INTO pagination_demo_tasks (workspace_id, title, category, completed, priority) VALUES (7, $1, $2, false, 1000) RETURNING id, pg_current_xact_id()::text AS txid',
+        'INSERT INTO pagination_demo_tasks (workspace_id, title, category, completed) VALUES (7, $1, $2, false) RETURNING id, pg_current_xact_id()::text AS txid',
         [input.title.trim(), 'Engineering'],
       );
       return c.json(rows[0], 201);
@@ -56,21 +56,19 @@ export const app = new Hono()
         typeof input !== 'object' ||
         input === null ||
         !('action' in input) ||
-        (input.action !== 'toggle' && input.action !== 'promote')
+        input.action !== 'toggle'
       )
-        return c.json({ error: 'Expected action: toggle or promote' }, 400);
+        return c.json({ error: 'Expected action: toggle' }, 400);
       return { action: input.action };
     }),
     async (c) => {
       const id = Number(c.req.param('id'));
       if (!Number.isSafeInteger(id) || id < 1)
         return c.json({ error: 'Expected an integer id' }, 400);
-      const input = c.req.valid('json');
-      const sql =
-        input.action === 'toggle'
-          ? 'UPDATE pagination_demo_tasks SET completed = NOT completed WHERE id = $1 AND workspace_id = 7 RETURNING pg_current_xact_id()::text AS txid'
-          : 'UPDATE pagination_demo_tasks SET priority = priority + 1000 WHERE id = $1 AND workspace_id = 7 RETURNING pg_current_xact_id()::text AS txid';
-      const { rows } = await pool.query<{ txid: string }>(sql, [id]);
+      const { rows } = await pool.query<{ txid: string }>(
+        'UPDATE pagination_demo_tasks SET completed = NOT completed WHERE id = $1 AND workspace_id = 7 RETURNING pg_current_xact_id()::text AS txid',
+        [id],
+      );
       return rows[0] ? c.json(rows[0]) : c.json({ error: 'Task not found' }, 404);
     },
   )

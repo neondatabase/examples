@@ -16,7 +16,7 @@ const realtime = createRealtime({ secret, db: process.env.NEON_REALTIME_DATABASE
 export function sealTasks(status: TodoFilter) {
   const query = realtime.query(
     rawSql<Task>(
-      'SELECT id, title, category, completed, priority FROM pagination_demo_tasks WHERE workspace_id = $1' +
+      'SELECT id, title, category, completed FROM pagination_demo_tasks WHERE workspace_id = $1' +
         (status === 'all' ? '' : ' AND completed = $2'),
       status === 'all' ? [7] : [7, status === 'done'],
     ),
