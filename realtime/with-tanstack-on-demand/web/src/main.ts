@@ -83,7 +83,7 @@ async function start() {
     (entries) => {
       if (entries.some((entry) => entry.isIntersecting) && !loadFailed) void loadMore();
     },
-    { rootMargin: '0px 0px 200px 0px' },
+    { rootMargin: '0px 0px 800px 0px' },
   );
   sentinel.observe(element('#sentinel', HTMLElement));
   retry.addEventListener('click', () => {
