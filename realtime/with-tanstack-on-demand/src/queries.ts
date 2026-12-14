@@ -10,7 +10,7 @@ const realtime = createRealtime({ secret, db: process.env.NEON_REALTIME_DATABASE
 // The parent is unordered; the consumer chooses its subset and ordering.
 const query = realtime.query(
   rawSql<Task>(
-    'SELECT id, title, category, completed, priority FROM on_demand_demo_tasks WHERE workspace_id = $1',
+    'SELECT id, title, category, completed FROM on_demand_demo_tasks WHERE workspace_id = $1',
     [7],
   ),
 );
