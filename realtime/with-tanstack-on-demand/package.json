@@ -2,7 +2,7 @@
   "name": "with-realtime-tanstack-on-demand",
   "private": true,
   "type": "module",
-  "description": "Change the query. Load only the tasks it needs. Edits stay live.",
+  "description": "A shared todo list with on-demand loading and infinite scroll.",
   "scripts": {
     "dev": "tsx src/dev.ts",
     "db:setup": "tsx src/setup.ts",

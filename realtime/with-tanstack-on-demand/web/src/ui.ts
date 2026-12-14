@@ -6,55 +6,99 @@ export function element<T extends HTMLElement>(selector: string, kind: { new ():
   return found;
 }
 
-const tasks = element('#tasks', HTMLDivElement);
+const list = element('#tasks', HTMLUListElement);
 const error = element('#error', HTMLDivElement);
+const rows = new Map<
+  number,
+  {
+    node: HTMLLIElement;
+    checkbox: HTMLInputElement;
+    title: HTMLSpanElement;
+    remove: HTMLButtonElement;
+    completed: boolean;
+  }
+>();
+const pending = new Set<number>();
+
 export function showError(reason: unknown) {
   error.textContent = reason instanceof Error ? reason.message : String(reason);
 }
 export function clearError() {
   error.textContent = '';
 }
-export function renderTasks(items: readonly Task[], promote = false) {
-  tasks.innerHTML = items.length
-    ? items
-        .map(
-          (task) => `
-    <article class="task ${task.completed ? 'done' : ''}" data-task-id="${task.id}">
-      <div><div class="task-title">${escape(task.title)}</div>
-      <div class="meta"><span>#${task.id}</span><span>${escape(task.category)}</span><span>Priority ${task.priority}</span><span>${task.completed ? 'Done' : 'Open'}</span></div></div>
-      <div class="actions"><button data-action="toggle" data-id="${task.id}">${task.completed ? 'Reopen' : 'Complete'}</button>
-      ${promote ? `<button data-action="promote" data-id="${task.id}">Promote</button>` : ''}
-      <button data-action="delete" data-id="${task.id}" aria-label="Delete task ${task.id}">Delete</button></div>
-    </article>`,
-        )
-        .join('')
-    : '<div class="empty">No tasks in this view.</div>';
+
+export function renderTasks(todos: readonly Task[]) {
+  const ids = new Set(todos.map((todo) => todo.id));
+  for (const [id, row] of rows) {
+    if (!ids.has(id)) {
+      row.node.remove();
+      rows.delete(id);
+    }
+  }
+  let before = list.firstChild;
+  for (const todo of todos) {
+    let row = rows.get(todo.id);
+    if (!row) {
+      const node = document.createElement('li');
+      node.className = 'task';
+      node.dataset.taskId = String(todo.id);
+      const label = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.dataset.id = String(todo.id);
+      const title = document.createElement('span');
+      title.className = 'task-title';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'delete';
+      remove.textContent = 'Delete';
+      remove.dataset.id = String(todo.id);
+      label.append(checkbox, title);
+      node.append(label, remove);
+      row = { node, checkbox, title, remove, completed: todo.completed };
+      rows.set(todo.id, row);
+    }
+    row.completed = todo.completed;
+    row.node.classList.toggle('done', todo.completed);
+    row.checkbox.checked = todo.completed;
+    row.checkbox.disabled = row.remove.disabled = pending.has(todo.id);
+    row.checkbox.setAttribute(
+      'aria-label',
+      `Mark ${todo.title} as ${todo.completed ? 'active' : 'completed'}`,
+    );
+    row.remove.setAttribute('aria-label', `Delete ${todo.title}`);
+    row.title.textContent = todo.title;
+    if (row.node !== before) list.insertBefore(row.node, before);
+    before = row.node.nextSibling;
+  }
 }
-function escape(value: string) {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
-export function showRequest(count: number, demand: unknown) {
-  element('#requests', HTMLElement).textContent = String(count);
-  element('#demand', HTMLElement).textContent = JSON.stringify(demand, null, 2);
-}
-export function attachMutations(mutate: (id: number, action: string) => Promise<void>) {
-  tasks.addEventListener('click', async (event) => {
-    if (!(event.target instanceof HTMLElement)) return;
-    const button = event.target.closest('button');
-    if (!(button instanceof HTMLButtonElement) || !button.dataset.id || !button.dataset.action)
-      return;
-    button.disabled = true;
+
+export function attachMutations(
+  mutate: (id: number, action: 'toggle' | 'delete') => Promise<void>,
+) {
+  async function save(control: HTMLInputElement | HTMLButtonElement, action: 'toggle' | 'delete') {
+    const id = Number(control.dataset.id);
+    if (pending.has(id)) return;
+    pending.add(id);
+    const row = rows.get(id);
+    if (row) row.checkbox.disabled = row.remove.disabled = true;
     clearError();
     try {
-      await mutate(Number(button.dataset.id), button.dataset.action);
+      await mutate(id, action);
     } catch (reason) {
       showError(reason);
-      button.disabled = false;
+      const currentRow = rows.get(id);
+      if (currentRow) currentRow.checkbox.checked = currentRow.completed;
+    } finally {
+      pending.delete(id);
+      const currentRow = rows.get(id);
+      if (currentRow) currentRow.checkbox.disabled = currentRow.remove.disabled = false;
     }
+  }
+  list.addEventListener('change', (event) => {
+    if (event.target instanceof HTMLInputElement) void save(event.target, 'toggle');
+  });
+  list.addEventListener('click', (event) => {
+    if (event.target instanceof HTMLButtonElement) void save(event.target, 'delete');
   });
 }

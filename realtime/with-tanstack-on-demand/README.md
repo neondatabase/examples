@@ -1,48 +1,75 @@
-# TanStack DB · On-demand
+# Shared todos with infinite scroll
 
-Change the query. Load only the tasks it needs. Edits stay live.
+A shared todo list with add, complete, delete and All / Active / Completed filters.
+Scroll down to load more todos; changes appear in other open windows live.
 
-This standalone preview uses the query-driven SDK candidates and a matching
-Realtime v4 backend. It is not yet registered as a `neon bootstrap` template.
+This standalone example uses the query-driven SDK candidates and a matching
+Realtime v4 backend. It is not registered as a `neon bootstrap` template.
 
 ## Run
 
-Use Node 22 or later. Configure the matching Postgres and Realtime endpoint in
-`.env.local` using `.env.example`. The sealing secret stays on the app server.
-For unreleased SDKs, install the candidate package tarballs in place of the npm
-versions declared in `package.json`:
+Use Node 22 or later. Configure Postgres and the Realtime endpoint in `.env.local`
+using `.env.example`. The sealing secret stays on the app server.
+
+Install the published packages:
+
+```sh
+npm install
+```
+
+For unreleased SDKs, use this command **instead** to install candidate tarballs
+and the other dependencies together:
 
 ```sh
 npm install --no-save /path/to/realtime-preview.tgz /path/to/realtime-tanstack-preview.tgz
 ```
 
 ```sh
-npm install
 npm run db:setup
 npm run dev
 ```
 
-Open <http://localhost:3000>. The API is served at port 4100; Vite proxies
-HTTP and WebSocket requests through the same browser origin. The database setup
-adds 500 workspace-7 tasks and three workspace-99 tasks outside the parent query.
-Running setup again preserves existing tasks.
+Open <http://localhost:3000>. The API runs on port 4100; Vite proxies HTTP and
+WebSocket requests through the same browser origin. Setup seeds 500 todos and
+three rows in another workspace, outside the authorized parent. Re-running setup
+preserves existing todos.
 
 ## Try it
 
-- Change category or status: TanStack plans and loads a new subset.
-- Use **Show 25 more** to grow the query's limit, up to 100.
-- Add, complete, reopen or delete a task and watch the active query update.
-- Compare **Rows synced locally** with the 500 seeded tasks and inspect the
-  **Latest subset demand** to see loading driven by the actual TanStack query.
+- Open two windows. Add a todo, check it off, or delete it and watch the other
+  window update.
+- Scroll toward the bottom to load twenty more todos. Previously loaded rows
+  remain on screen. The list stops requesting rows when it reaches the end.
+- Switch between **All**, **Active** and **Completed** to start a new filtered
+  list at the top.
+- If loading more fails, **Try again** retries it. Todo and connection errors
+  appear inline instead of replacing the list.
 
-## Read the APIs
+## Read the code
 
-- `web/src/collection.ts`: subscription and TanStack query.
-- `src/queries.ts`: authorized unordered parent and server subset sealer.
-- `web/src/transport.ts`: typed Hono RPC plus `createQuerySealer`.
-- `src/server.ts`: the application's sealing route and Postgres mutations.
+[`web/src/collection.ts`](web/src/collection.ts) creates an on-demand Realtime
+collection and a TanStack live query with a completion filter and stable ID order.
+The app provides the parser preset when constructing its Realtime client.
 
-The code panels in the app display these actual client/server source files.
+```ts
+const view = taskView('open', 20);
+await view.preload();
+
+// Extend this query when the scroll sentinel approaches the viewport.
+await view.utils.setWindow({ offset: 0, limit: 40 });
+```
+
+[`web/src/main.ts`](web/src/main.ts) uses `IntersectionObserver` to extend the
+existing query window in batches of twenty. TanStack plans the source demands;
+the app does not build subset SQL or recreate the live query for each batch.
+Changing the filter cleans up the old query before subscribing to its replacement.
+Rows have stable DOM identities so loading and unrelated live updates preserve
+focus and scroll position.
+
+[`src/queries.ts`](src/queries.ts) defines the authorized unordered parent and
+`createSubsetSealer(query)`. [`web/src/transport.ts`](web/src/transport.ts)
+forwards typed envelopes through Hono RPC, and [`src/server.ts`](src/server.ts)
+serves the handler and todo mutations.
 
 ```sh
 npm run typecheck

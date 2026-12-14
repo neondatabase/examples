@@ -5,3 +5,5 @@ export interface Task {
   completed: boolean;
   priority: number;
 }
+
+export type TodoFilter = 'all' | 'open' | 'done';

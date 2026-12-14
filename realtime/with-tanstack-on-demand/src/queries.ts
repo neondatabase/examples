@@ -15,10 +15,5 @@ const query = realtime.query(
   ),
 );
 
-const sealSubset = createSubsetSealer(query, {
-  validate(demand) {
-    if (demand.limit !== undefined && demand.limit > 100)
-      throw new Error('Requested limit exceeds 100');
-  },
-});
+const sealSubset = createSubsetSealer(query);
 export const sealTasks = createQueryHandler(query, { sealSubset });
