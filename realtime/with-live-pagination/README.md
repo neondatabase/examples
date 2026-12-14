@@ -59,9 +59,15 @@ const subscription = client.subscribePaginated({
 subscription.autoRenew();
 ```
 
-[`web/src/main.ts`](web/src/main.ts) loads the first page, calls
+[`web/src/pagination.ts`](web/src/pagination.ts) also exposes a React hook using
+`useSyncExternalStore` to observe the SDK snapshot and an effect to own each
+subscription. It loads the first page after admission, including re-admission.
+
+[`web/src/app.tsx`](web/src/app.tsx) calls
 `subscription.loadNextPage()` when navigation needs more rows, and displays a
-slice of `subscription.getSnapshot().data`. The SDK retains the continuation
+slice of the snapshot’s `data`. Previously loaded pages stay cached, and the
+current page remains visible while the next page loads. React keys preserve
+row identity; pending mutations survive filter changes. The SDK retains the continuation
 boundary even if its original row is deleted. The app does not issue OFFSET SQL
 or download the whole parent to calculate a page count.
 
