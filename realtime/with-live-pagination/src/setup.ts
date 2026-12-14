@@ -12,7 +12,7 @@ try {
     priority integer NOT NULL
   ); ALTER TABLE pagination_demo_tasks REPLICA IDENTITY FULL;
   INSERT INTO pagination_demo_tasks (workspace_id, title, category, completed, priority)
-  SELECT 7, 'Task ' || n, (ARRAY['Engineering','Planning','Support'])[(n % 3) + 1], n % 5 = 0, (n * 17) % 100
+  SELECT 7, (ARRAY['Plan meals for the week', 'Book a dentist appointment', 'Water the plants', 'Pick up groceries', 'Send the project update', 'Back up holiday photos', 'Schedule a catch-up with Alex', 'Return library books', 'Tidy the desk', 'Go for an evening walk'])[((n - 1) % 10) + 1] || CASE WHEN n > 10 THEN ' · ' || ((n - 1) / 10 + 1) ELSE '' END, (ARRAY['Engineering','Planning','Support'])[(n % 3) + 1], n % 5 = 0, (n * 17) % 100
   FROM generate_series(1,500) AS n
   WHERE NOT EXISTS (SELECT 1 FROM pagination_demo_tasks WHERE workspace_id = 7);
   INSERT INTO pagination_demo_tasks (workspace_id, title, category, completed, priority)

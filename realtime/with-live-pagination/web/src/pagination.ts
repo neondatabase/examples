@@ -1,24 +1,21 @@
 import { createRealtimeClient, createPaginationOrdering } from '@neon/realtime/client';
-import { sealer, websocketUrl } from './transport';
+import type { TodoFilter } from '../../src/schema';
+import { taskSealer, websocketUrl } from './transport';
 
 const client = createRealtimeClient({ url: websocketUrl.href });
-// Ordering types come from parent admission metadata, before the first page is requested.
-export const paginated = client.subscribePaginated({
-  pageSize: 25,
-  ordering: createPaginationOrdering([{ column: 'priority', direction: 'desc' }, { column: 'id' }]),
-  sealer,
-});
-paginated.autoRenew();
+export const pageSize = 10;
 
-// The first call loads page one. Later calls extend the same live range.
-export async function loadNextPage() {
-  await paginated.loadNextPage();
+export function subscribeTasks(status: TodoFilter) {
+  const subscription = client.subscribePaginated({
+    pageSize,
+    ordering: createPaginationOrdering([{ column: 'id', direction: 'desc' }]),
+    sealer: taskSealer(status),
+  });
+  subscription.autoRenew();
+  return subscription;
 }
-window.addEventListener('pagehide', () => {
-  paginated.unsubscribe();
-  client.close();
-});
 
+window.addEventListener('pagehide', () => client.close());
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) window.location.reload();
 });

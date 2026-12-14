@@ -2,7 +2,7 @@
   "name": "with-realtime-live-pagination",
   "private": true,
   "type": "module",
-  "description": "Load the next page, then try inserting, deleting or reordering a task.",
+  "description": "A shared todo list with live pagination.",
   "scripts": {
     "dev": "tsx src/dev.ts",
     "db:setup": "tsx src/setup.ts",

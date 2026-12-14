@@ -1,6 +1,7 @@
 import './load-env';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import { validator } from 'hono/validator';
 import { honoQueryHandler } from '@neon/realtime/hono';
 import { Pool } from 'pg';
@@ -17,8 +18,13 @@ export const app = new Hono()
     return c.json({ total: rows[0].total });
   })
   .post(
-    '/api/tasks/live',
-    honoQueryHandler(() => sealTasks),
+    '/api/tasks/live/:status',
+    honoQueryHandler((c) => {
+      const status = c.req.param('status');
+      if (status !== 'all' && status !== 'open' && status !== 'done')
+        throw new HTTPException(400, { message: 'Expected status: all, open or done' });
+      return sealTasks(status);
+    }),
   )
   .post(
     '/api/tasks',
@@ -80,6 +86,7 @@ export const app = new Hono()
   });
 export type AppType = typeof app;
 app.onError((error, c) => {
+  if (error instanceof HTTPException) return error.getResponse();
   console.error(error.message);
   return c.json({ error: error.message }, 500);
 });

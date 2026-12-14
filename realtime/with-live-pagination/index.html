@@ -3,69 +3,46 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Live pagination | Neon Realtime</title>
+    <meta name="color-scheme" content="light dark" />
+    <title>Shared todos</title>
   </head>
   <body>
-    <header>
-      <div><strong>Neon Realtime</strong><span>Query-driven sync</span></div>
-      <a target="_blank" rel="noopener" href="http://localhost:3000">Open TanStack demo ↗</a>
-    </header>
     <main>
-      <div class="intro">
-        <h1>Live pagination</h1>
-        <p>Load the next page, then try inserting, deleting or reordering a task.</p>
+      <header>
+        <div>
+          <p class="eyebrow">Neon Realtime</p>
+          <h1>Shared todos</h1>
+        </div>
+        <output id="status" role="status">Connecting…</output>
+      </header>
+      <p class="subtitle">Keep track of what needs doing.</p>
+      <form id="add">
+        <input
+          id="title"
+          name="title"
+          aria-label="Todo title"
+          placeholder="What needs doing?"
+          required
+          maxlength="200"
+        />
+        <button class="primary" type="submit">Add item</button>
+      </form>
+      <div class="filters" role="group" aria-label="Filter todos">
+        <button type="button" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" data-filter="open" aria-pressed="false">Active</button>
+        <button type="button" data-filter="done" aria-pressed="false">Completed</button>
       </div>
-      <div class="layout">
-        <section class="panel">
-          <span class="live" id="status">Connecting</span>
-          <div class="toolbar">
-            <span class="badge">Priority DESC · id ASC</span
-            ><button id="delete-boundary">Delete last loaded task</button>
-          </div>
-          <div class="stats">
-            <div class="stat"><strong id="visible">0</strong><span>Tasks loaded</span></div>
-            <div class="stat"><strong id="total">500</strong><span>Tasks in Postgres</span></div>
-            <div class="stat"><strong id="requests">0</strong><span>Subset requests</span></div>
-          </div>
-          <form id="add">
-            <input
-              id="title"
-              aria-label="Task title"
-              placeholder="Give a new task a title"
-              required
-              maxlength="200"
-            /><button class="primary">Add task</button>
-          </form>
-          <div class="error" id="error" role="alert"></div>
-          <div id="tasks"></div>
-          <div class="footer">
-            <button id="more" class="primary">Load next page</button><span id="loading"></span>
-          </div>
-        </section>
-        <aside class="panel">
-          <h2>The code running this demo</h2>
-          <p class="caption">
-            These snippets are the actual source files. The application owns HTTP; the SDK owns
-            subscription and subset handling.
-          </p>
-          <details open>
-            <summary>Client · pagination.ts</summary>
-            <pre id="client-code"></pre>
-          </details>
-          <details>
-            <summary>Server · queries.ts</summary>
-            <pre id="server-code"></pre>
-          </details>
-          <details>
-            <summary>Parent result columns</summary>
-            <pre id="columns">Waiting for admission.</pre>
-          </details>
-          <details>
-            <summary>Latest subset demand</summary>
-            <pre id="demand">No subset requested yet.</pre>
-          </details>
-        </aside>
+      <div class="error" id="error" role="alert"></div>
+      <ul id="tasks" aria-label="Todos"></ul>
+      <div id="empty" class="empty" hidden>
+        <strong>No todos here</strong><span>Add something to get started.</span>
       </div>
+      <nav class="pager" aria-label="Todo pages">
+        <button id="previous" type="button" disabled>← Previous</button>
+        <span id="page-label" aria-live="polite"></span>
+        <button id="next" type="button" disabled>Next →</button>
+      </nav>
+      <p id="loading" role="status" aria-live="polite"></p>
     </main>
     <script type="module" src="/web/src/main.ts"></script>
   </body>

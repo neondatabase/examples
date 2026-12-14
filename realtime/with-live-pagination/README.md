@@ -1,21 +1,23 @@
-# Live pagination
+# Shared todos with live pagination
 
-Load the next page, then try inserting, deleting or reordering a task.
+A shared todo list with add, complete, delete, All / Active / Completed filters,
+and Previous / Next navigation. Changes appear in other open windows live.
 
-This standalone preview uses the query-driven SDK candidates and a matching
-Realtime v4 backend. It is not yet registered as a `neon bootstrap` template.
+This standalone example uses the query-driven SDK candidates and a matching
+Realtime v4 backend. It is not registered as a `neon bootstrap` template.
 
 ## Run
 
-Use Node 22 or later. Configure the matching Postgres and Realtime endpoint in
-`.env.local` using `.env.example`. The sealing secret stays on the app server.
-Install dependencies using the published SDK:
+Use Node 22 or later. Configure Postgres and the Realtime endpoint in `.env.local`
+using `.env.example`. The sealing secret stays on the app server.
+
+Install the published packages:
 
 ```sh
 npm install
 ```
 
-For unreleased SDKs, use this command **instead** to install the candidate tarball
+For unreleased SDKs, use this command **instead** to install candidate tarballs
 and the other dependencies together:
 
 ```sh
@@ -27,40 +29,55 @@ npm run db:setup
 npm run dev
 ```
 
-Open <http://localhost:3001>. The API is served at port 4101; Vite proxies
-HTTP and WebSocket requests through the same browser origin. The database setup
-adds 500 workspace-7 tasks and three workspace-99 tasks outside the parent query.
-Running setup again preserves existing tasks.
+Open <http://localhost:3001>. The API runs on port 4101; Vite proxies HTTP and
+WebSocket requests through the same browser origin. Setup seeds 500 todos and
+three rows in another workspace, outside the authorized parent. Re-running setup
+preserves existing todos.
 
 ## Try it
 
-- Load the next page: the existing live range grows by 25 original rows.
-- Delete the last loaded task, then load the next page. The saved continuation
-  survives the deletion.
-- Add a high-priority task or promote a loaded task and watch local order update.
-- Delete tasks and observe that the live range may shrink; loading is explicit.
+- Open the app in two windows. Add a todo, check it off, or delete it and watch
+  the other window update.
+- Use **Next** to load the next ten todos. **Previous** uses the already loaded
+  range, without requesting the same page again.
+- Switch between **All**, **Active** and **Completed**. Each filter starts on its
+  first page and stays live.
+- Complete or delete a todo while viewing a later page. The visible pages reflect
+  the current ordered list; a live insert can move a todo to another page. Deleting
+  the last visible todo clamps navigation back to a populated page.
 
-## Read the APIs
+## Read the code
 
-- `web/src/pagination.ts`: initial sealing through `sealer`, ordering and page loading.
-- `src/queries.ts`: authorized unordered parent and server subset sealer.
-- `web/src/transport.ts`: typed Hono RPC plus `createQuerySealer`.
-- `src/server.ts`: the application's sealing route and Postgres mutations.
+[`web/src/pagination.ts`](web/src/pagination.ts) creates the SDK subscription:
 
-The code panels display the actual client/server source files, the parent result
-columns and the latest typed demand. The pagination wrapper waits for the existing
-on-demand admission metadata and derives supported ordering types automatically;
-it does not download all parent rows or ask the application for a schema.
+```ts
+const subscription = client.subscribePaginated({
+  pageSize: 10,
+  ordering: createPaginationOrdering([{ column: 'id', direction: 'desc' }]),
+  sealer: taskSealer(status),
+});
+subscription.autoRenew();
+```
 
-`createPaginationSubsetSealer` validates the forwarded mappings and creates ordinary
-parameterized subset SQL with matching casts/collation. The Realtime backend has
-no pagination-specific markers or rewriting. The declarative helper supports bool,
-int2, int4, text, varchar and UUID with default decoding; other comparison semantics
-use custom `compare`/`createDemand` callbacks and matching application sealing.
-The existing optional `validate` callback limits pages to 100 original rows.
+[`web/src/main.ts`](web/src/main.ts) loads the first page, calls
+`subscription.loadNextPage()` when navigation needs more rows, and displays a
+slice of `subscription.getSnapshot().data`. The SDK retains the continuation
+boundary even if its original row is deleted. The app does not issue OFFSET SQL
+or download the whole parent to calculate a page count.
 
-The Hono RPC request and response types flow through the existing transport,
-including the metadata-derived demand. No transport or row encoding change is required.
+[`src/queries.ts`](src/queries.ts) keeps the workspace restriction in the parent,
+adds the selected completion filter, and supplies `createPaginationSubsetSealer`
+with an optional limit-validation callback. [`src/server.ts`](src/server.ts)
+serves that handler and the todo mutations.
+
+[`web/src/transport.ts`](web/src/transport.ts) forwards the selected filter and
+query/subset envelopes through typed Hono RPC. Parent admission metadata supplies
+the ordering type automatically; the app does not configure a column schema.
+The backend receives ordinary parameterized subset SQL.
+
+The declarative helper supports bool, int2, int4, text, varchar and UUID under
+supported decoding. Custom comparisons use `compare` / `createDemand` and matching
+application sealing callbacks.
 
 ```sh
 npm run typecheck
