@@ -122,7 +122,7 @@ modules:
 	"id": "python",
 	"provider": "Neon",
 	"title": "Python function",
-	"description": "A minimal Python Neon Function, built with FastAPI, that answers every request with a JSON response.",
+	"description": "A minimal Python Neon Function built with FastAPI, with a JSON route and an endpoint that validates its request body.",
 	"categories": ["api"],
 	"layout": "router",
 	"runtime": "python314",

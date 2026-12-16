@@ -1,8 +1,18 @@
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
+from pydantic import BaseModel
 
 app = FastAPI()
 
 
-@app.api_route("/{path:path}", methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
-async def hello(request: Request):
-    return {"message": "Hello from Neon Functions!", "method": request.method}
+@app.get("/")
+async def root():
+    return {"message": "Hello from Neon Functions!"}
+
+
+class Greeting(BaseModel):
+    name: str
+
+
+@app.post("/greetings")
+async def create_greeting(greeting: Greeting):
+    return {"message": f"Hello, {greeting.name}!"}
