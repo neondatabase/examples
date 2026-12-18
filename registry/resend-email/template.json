@@ -1,7 +1,7 @@
 {
 	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
 	"id": "resend-email",
-	"provider": "Neon",
+	"provider": "Resend",
 	"title": "Send email with Resend",
 	"description": "Send transactional email through the Resend API with a caller token.",
 	"categories": ["email"],
