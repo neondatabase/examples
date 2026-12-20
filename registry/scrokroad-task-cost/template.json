@@ -1,0 +1,23 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "scrokroad-task-cost",
+	"provider": "Scrokroad",
+	"title": "Track what each AI task costs with Scrokroad",
+	"description": "Run AI tasks on open-weight models through Scrokroad, record the tokens and exact charge of every run in Postgres, and read the cost per task type.",
+	"categories": ["ai-infrastructure", "observability"],
+	"layout": "router",
+	"dependencies": ["@neon/functions@0.11.0", "@types/pg@8.23.1", "pg@8.23.1", "zod@4.6.7"],
+	"environment": [
+		{
+			"name": "SCROKROAD_API_KEY",
+			"description": "A Scrokroad API key from https://scrokroad.com/dashboard/keys. Each run spends prepaid credit, so give the key a spend limit. Keep it server-side.",
+			"required": true
+		},
+		{
+			"name": "SCROKROAD_FUNCTION_TOKEN",
+			"description": "A random token of at least 32 characters, for example from openssl rand -hex 32, that callers send as Authorization: Bearer <token>. Neon Function URLs are public, so the function requires it.",
+			"required": true
+		}
+	],
+	"features": ["postgres"]
+}

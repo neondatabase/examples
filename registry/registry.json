@@ -509,6 +509,16 @@
 			"description": "Run a message-layer messaging and coordination API on Neon Functions with Lakebase Postgres, Object Storage, Realtime, and resumable Durable Streams replay.",
 			"path": "message-layer/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "scrokroad-task-cost",
+			"provider": "Scrokroad",
+			"title": "Track what each AI task costs with Scrokroad",
+			"description": "Run AI tasks on open-weight models through Scrokroad, record the tokens and exact charge of every run in Postgres, and read the cost per task type.",
+			"path": "scrokroad-task-cost/template.json",
+			"categories": ["community"],
+			"logo": "https://scrokroad.com/icon.svg",
+			"website": "https://scrokroad.com/"
 		}
 	]
 }
