@@ -204,6 +204,43 @@ templates:
       repo: examples
       ref: main
       subdir: realtime/with-tanstack
+  - id: realtime-tanstack-infinite-scroll
+    title: "Realtime TanStack DB infinite scroll"
+    description: "A React todo app with TanStack DB infinite scrolling, live cross-tab updates, and a typed Hono API over Lakebase Postgres via Drizzle."
+    tools:
+      - React
+      - TanStack DB
+      - Hono
+      - Drizzle
+    services:
+      - Postgres
+      - Realtime
+    requires:
+      - database
+      - realtime
+    source:
+      owner: neondatabase
+      repo: examples
+      ref: main
+      subdir: realtime/with-tanstack-on-demand
+  - id: realtime-pagination
+    title: "Realtime SDK pagination"
+    description: "A React todo app with live Previous / Next pagination using the Realtime SDK, and a typed Hono API over Lakebase Postgres via Drizzle."
+    tools:
+      - React
+      - Hono
+      - Drizzle
+    services:
+      - Postgres
+      - Realtime
+    requires:
+      - database
+      - realtime
+    source:
+      owner: neondatabase
+      repo: examples
+      ref: main
+      subdir: realtime/with-live-pagination
   - id: realtime-kysely
     title: "Realtime Kysely app"
     description: "A framework-free TypeScript todo app using Neon Realtime and Kysely."
