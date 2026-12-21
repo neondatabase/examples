@@ -6,82 +6,65 @@
 
 # Getting started with Neon and Encore
 
-This example demonstrates how to connect an Encore.ts application to a Lakebase Postgres database.
+This example runs a small Express API with the [Encore Cloud SDK v2](https://encore.dev/docs/quick-start). You'll write a message to local Postgres and read it back before connecting to Lakebase Postgres on Neon. You can try it locally without a cloud account or Docker.
 
-[Encore](https://encore.dev) is a backend development framework that uses static analysis and type-safe primitives to provide automatic infrastructure provisioning, distributed tracing, and API documentation.
+## Run locally
 
-## Prerequisites
-
-- [Encore CLI](https://encore.dev/docs/install) installed
-- A [Neon](https://console.neon.tech) account and project
-
-## Clone the repository
+Install [Node.js](https://nodejs.org/) 22.18 or later, Git, the [Encore CLI](https://encore.dev/docs/installation), OpenSSL and curl. Download the example into a new directory.
 
 ```bash
 npx degit neondatabase/examples/with-encore ./with-encore
 cd with-encore
+npm install
+npm test
 ```
 
-## Run the application locally
+Generate a local bearer token for the sample API. Keep this terminal open for the test requests.
 
-Start the Encore development server:
+```bash
+TOKEN=$(openssl rand -hex 32)
+printf %s "$TOKEN" | encore secret set hello.ApiToken
+```
+
+In a second terminal, open the same `with-encore` directory and run:
 
 ```bash
 encore run
 ```
 
-Encore automatically provisions a **local PostgreSQL database** for development. The app will be available at `http://localhost:4000` and the local development dashboard at `http://localhost:9400`.
+Encore starts Postgres locally, creates the `hello` database and applies the migration in `hello/migrations`. The service in `hello/hello.ts` uses Express for routing and the database declared in `hello/db.ts`. The gateway exposes only `/messages` and `/version`.
 
-> **Note:** Local development uses Encore's built-in Postgres database, not Neon. To use Neon, deploy your app to Encore Cloud and configure Neon as your database provider. See the "Using Neon in Production" section below.
+## Check the API
 
-## Test the API
-
-Create a message:
+In the first terminal, use the local gateway. If Encore prints a different port, use it here.
 
 ```bash
-curl -X POST http://localhost:4000/messages \
-  -H "Content-Type: application/json" \
-  -d '{"text": "Hello from Neon!"}'
+BASE=http://localhost:4000/api
+curl -i "$BASE/messages"
+curl -i "$BASE/messages" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"Hello from Encore!"}'
+curl -fsS "$BASE/messages" -H "Authorization: Bearer $TOKEN"
+curl -fsS "$BASE/version" -H "Authorization: Bearer $TOKEN"
 ```
 
-List all messages:
+The first request returns `401`. The next one returns `201` with the new message. Find the same ID in the list and check the Postgres version.
+
+## Use Lakebase Postgres on Neon
+
+1. Put the app in its own Git repository. If you used `degit`, run `git init` first. Keep `secrets.user.toml` out of Git. Run `encore auth login` and `encore platform link`, then follow the prompts to link your repository. Commit the app, including the migration and manifests.
+2. Create a [Neon API key](https://console.neon.tech/app/settings/api-keys). In the [Encore dashboard](https://app.encore.dev), open your app, go to **App Settings > Integrations > Neon**, and connect your account. Paste the key only in the dashboard.
+3. In **Environments > Create Environment**, select your compute provider and region. To run in your own [AWS account](https://encore.dev/docs/platform/deploy/aws) or [Google Cloud project](https://encore.dev/docs/platform/deploy/gcp), connect it first. Select **Neon database** for the database. Pick **New Neon project** or **Branch from Neon project** for an isolated test. Importing an existing branch runs migrations against its data.
+4. Choose manual deployment and create an environment named `neon-test`. Generate a separate token for this environment in the first terminal.
 
 ```bash
-curl http://localhost:4000/messages
+TOKEN=$(openssl rand -hex 32)
+printf %s "$TOKEN" | encore secret set --env neon-test hello.ApiToken
 ```
 
-## Project structure
+Push the commit to the linked remote and deploy it to `neon-test`. Set `BASE` to the deployed gateway URL without the local `/api` prefix. Repeat the three authenticated requests with the new token and verify the inserted row on the selected Neon branch. Your local rows stay on your machine.
 
-- `hello/` - The service directory
-  - `encore.service.ts` - Service definition
-  - `db.ts` - Database configuration
-  - `hello.ts` - API endpoints
-  - `migrations/` - Database migrations
+This sample uses one shared token. Add per-user authentication and authorization before serving real user data. Delete test resources you no longer need to avoid ongoing charges.
 
-## Using Neon in production
-
-To use Neon for your production database:
-
-1. **Create a Neon account** at [console.neon.tech](https://console.neon.tech)
-2. **Deploy to Encore Cloud:**
-   ```bash
-   git add -A
-   git commit -m "Initial commit"
-   git push encore
-   ```
-3. **Configure Neon in Encore Cloud:**
-   - Get your Neon API key from the [Neon Console](https://console.neon.tech/app/settings/api-keys)
-   - Add it in the [Encore Dashboard](https://app.encore.cloud) under **Settings → Integrations → Neon**
-   - Create a production environment and select Neon as the database provider
-
-Encore will automatically create a Neon database in your account, run migrations, and configure all connections. Preview environments will get their own Neon database branches automatically.
-
-For detailed instructions, see the [Neon + Encore Integration Guide](https://neon.tech/docs/guides/encore).
-
-## Learn more
-
-- [Encore Documentation](https://encore.dev/docs)
-- [Neon + Encore Integration Guide](https://neon.tech/docs/guides/encore)
-- [Encore SQL Databases](https://encore.dev/docs/ts/primitives/databases)
-- [Building Production API Services with Encore and Neon](https://neon.tech/blog/building-production-api-services-with-encore-typescript-and-neon-serverless-postgres)
-
+For a project with an existing router or Neon client, follow the [integration guide](https://neon.com/docs/guides/encore) to keep them in place.
