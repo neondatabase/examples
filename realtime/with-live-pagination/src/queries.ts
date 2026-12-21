@@ -6,7 +6,7 @@ import {
 } from '@neon/realtime/server';
 import { drizzleAdapter } from '@neon/realtime-drizzle';
 import { and, eq } from 'drizzle-orm';
-import { db } from './db';
+import { db, postgresDatabaseName } from './db';
 import { todos } from './schema';
 import type { TodoFilter } from './schema';
 
@@ -14,7 +14,7 @@ const secret = process.env.NEON_REALTIME_SECRET;
 if (!secret) throw new Error('Set NEON_REALTIME_SECRET in .env.local');
 const realtime = createRealtime({
   secret,
-  db: process.env.NEON_REALTIME_DATABASE ?? 'postgres',
+  db: postgresDatabaseName,
   adapter: drizzleAdapter(),
 });
 

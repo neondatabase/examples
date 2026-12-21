@@ -3,26 +3,36 @@
 A shared todo list with add, complete, delete and All / Active / Completed filters.
 Scroll down to load more todos; changes appear in other open windows live.
 
-This standalone example uses the query-driven SDK candidates and a matching
-Realtime v4 backend. It is not registered as a `neon bootstrap` template.
+## Set up Neon
 
-## Run
+Start your own copy with the Neon CLI:
 
-Use Node 22 or later. Configure Postgres and the Realtime endpoint in `.env.local`
-using `.env.example`. The sealing secret stays on the app server.
+```sh
+neon bootstrap my-app --template realtime-tanstack-infinite-scroll
+cd my-app
+```
 
-Install the published packages:
+Use Node 22 or later. Bootstrap offers to install dependencies and link a Neon
+project. If you skipped those steps, run:
 
 ```sh
 npm install
+neon login
+neon link
 ```
 
-For unreleased SDKs, use this command **instead** to install candidate tarballs
-and the other dependencies together:
+Deploy the `neon.ts` policy to enable Realtime and write the database connection
+string and Realtime credentials to `.env.local`:
 
 ```sh
-npm install --no-save /path/to/realtime-preview.tgz /path/to/realtime-tanstack-preview.tgz /path/to/realtime-drizzle-preview.tgz
+neon deploy
 ```
+
+This provisions Realtime on the linked branch; the app runs on your local Node
+server. The server reads the database name from `DATABASE_URL`, so no separate
+Realtime database setting is needed. `NEON_REALTIME_SECRET` stays on the server.
+
+## Run
 
 ```sh
 npm run db:setup
@@ -33,6 +43,10 @@ Open <http://localhost:3000>. The API runs on port 4100; Vite proxies HTTP and
 WebSocket requests through the same browser origin. Setup seeds 500 todos and
 three rows in another workspace, outside the authorized parent. Re-running setup
 preserves existing todos.
+
+Realtime allows the browser origins listed in `neon.ts`. If you use a forwarded
+port, LAN address or deployed URL, add its exact origin to
+`preview.realtime.allowedOrigins` and run `neon deploy` again.
 
 ## Try it
 
@@ -83,7 +97,7 @@ serves the handler and todo mutations using Drizzle. The sealed row type is
 inferred from the select; there is no separately maintained row interface.
 
 ```ts
-const realtime = createRealtime({ secret, db: 'postgres', adapter: drizzleAdapter() });
+const realtime = createRealtime({ secret, db: postgresDatabaseName, adapter: drizzleAdapter() });
 const query = realtime.query(
   db
     .select({

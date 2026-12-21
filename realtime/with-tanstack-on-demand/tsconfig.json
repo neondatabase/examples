@@ -10,5 +10,5 @@
     "noEmit": true,
     "jsx": "react-jsx"
   },
-  "include": ["src/**/*.ts", "web/**/*.ts", "vite.config.ts", "web/**/*.tsx"]
+  "include": ["src/**/*.ts", "web/**/*.ts", "vite.config.ts", "web/**/*.tsx", "neon.ts"]
 }
