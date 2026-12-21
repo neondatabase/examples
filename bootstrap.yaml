@@ -225,7 +225,7 @@ templates:
       subdir: realtime/with-tanstack-on-demand
   - id: realtime-pagination
     title: "Realtime SDK pagination"
-    description: "A React todo app with live Previous / Next pagination using the Realtime SDK, and a typed Hono API over Lakebase Postgres via Drizzle."
+    description: "A React todo app with a paginated table using the Realtime SDK, and a typed Hono API over Lakebase Postgres via Drizzle."
     tools:
       - React
       - Hono
