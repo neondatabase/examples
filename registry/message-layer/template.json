@@ -1,0 +1,39 @@
+{
+  "$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+  "id": "message-layer",
+  "provider": "Neon",
+  "title": "Agent messaging with message-layer and Durable Streams",
+  "description": "Run a message-layer messaging and coordination API on Neon Functions with Lakebase Postgres, Object Storage, Realtime, and resumable Durable Streams replay.",
+  "categories": ["agents", "api", "storage"],
+  "layout": "router",
+  "dependencies": [
+    "@neon/durable-streams@0.0.2",
+    "@neon/functions@0.11.0",
+    "@types/pg@8.23.1",
+    "message-layer@0.2.0",
+    "pg@8.23.1"
+  ],
+  "environment": [
+    {
+      "name": "MESSAGE_LAYER_API_KEY",
+      "description": "A random token of 32-1024 characters, for example from openssl rand -hex 32. Trusted server-side callers send it as Authorization: Bearer <token> or x-api-key: <token>. It authorizes callers to assert x-principal headers; keep it out of browsers.",
+      "required": true
+    },
+    {
+      "name": "NEON_REALTIME_URL",
+      "description": "The linked branch's Realtime URL. Enable Realtime, then run neon env pull --service realtime to write it to .env.local. This template forwards it explicitly because deployed Functions do not currently inject Realtime configuration.",
+      "required": true
+    },
+    {
+      "name": "NEON_REALTIME_SECRET",
+      "description": "The linked branch's backend Realtime secret, written by neon env pull --service realtime. Keep it server-side and redeploy after rotating it.",
+      "required": true
+    }
+  ],
+  "features": [
+    "postgres",
+    "realtime",
+    "object-storage",
+    { "id": "function-triggers", "types": ["schedule"] }
+  ]
+}

@@ -9,27 +9,37 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
 
-permissions:
-  contents: read
-  pull-requests: write
+permissions: {}
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    name: Validate example
+    permissions:
+      contents: read
+      pull-requests: write
+    runs-on:
+      group: databricks-ghec-untrusted-runner-group
+      labels: linux-ubuntu-latest-untrusted-2core-8gb
     steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Full history so we can diff against the PR base ref.
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          bun-version: latest
+          node-version: "24"
 
       - name: Ensure base ref is available
-        run: git fetch --no-tags --depth=1 origin "${GITHUB_BASE_REF}"
+        run: git fetch --no-tags --depth=1 origin "${GITHUB_BASE_REF:-main}"
 
       - name: Validate added examples
         id: validate
@@ -39,11 +49,11 @@ jobs:
           # Used to build links to the changed files in the PR head.
           REPO_URL: ${{ github.event.pull_request.head.repo.html_url }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: bun .github/scripts/validate-example.mjs
+        run: node .github/scripts/validate-example.mjs
 
       - name: Comment result on PR
-        if: steps.validate.outputs.should_comment == 'true'
-        uses: actions/github-script@v7
+        if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork && steps.validate.outputs.should_comment == 'true'
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         env:
           REPORT_PATH: ${{ runner.temp }}/validation-report.md
         with:
@@ -64,5 +74,5 @@ jobs:
       - name: Fail if validation found problems
         if: steps.validate.outcome == 'failure'
         run: |
-          echo "Example validation failed. See the PR comment for details."
+          echo "Example validation failed. See the step output or PR comment for details."
           exit 1

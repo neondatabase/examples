@@ -1,0 +1,56 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "nodecode",
+	"provider": "Nodecode",
+	"title": "Run zero-data-retention AI with Nodecode",
+	"description": "Call Nodecode's memory-only zero-data-retention API (Cyber v1 chat, Decide v1 classification, Image v1 generation, and live model pricing) from a Neon Function.",
+	"categories": ["ai-infrastructure"],
+	"layout": "router",
+	"dependencies": ["zod@4.6.7"],
+	"environment": [
+		{
+			"name": "NODECODE_API_KEY",
+			"description": "Your Nodecode API key from https://nodecode.ai/dashboard. Keep it server-side.",
+			"required": true
+		},
+		{
+			"name": "NODECODE_FUNCTION_TOKEN",
+			"description": "Callers send this random token as Authorization: Bearer <token>. It must be at least 32 characters long, and openssl rand -hex 32 generates one. Neon Function URLs are public, so the function requires it.",
+			"required": true
+		}
+	],
+	"operations": [
+		{
+			"id": "chat",
+			"title": "Run a chat completion",
+			"description": "POST messages and optional model, temperature, top_p, max_tokens, and reasoning_effort to run a non-streaming completion on nodecode-cyber-v1 (default) or nodecode-decide-v1.",
+			"source": "functions/chat.ts",
+			"route": "/chat",
+			"recommended": true
+		},
+		{
+			"id": "decide",
+			"title": "Classify or decide with Decide v1",
+			"description": "POST a prompt with optional system instruction, choices, and max_tokens for a deterministic classification or routing call on nodecode-decide-v1. With choices, the decision is always one of them.",
+			"source": "functions/decide.ts",
+			"route": "/decide",
+			"recommended": true
+		},
+		{
+			"id": "models",
+			"title": "List live models and pricing",
+			"description": "GET live Nodecode model metadata, context limits, and per-token or per-image pricing from /v1/models at zero token cost.",
+			"source": "functions/models.ts",
+			"route": "/models",
+			"recommended": true
+		},
+		{
+			"id": "generate-image",
+			"title": "Generate an image with Image v1",
+			"description": "POST a prompt with optional size, n, and response_format to generate an image on nodecode-image-v1.",
+			"source": "functions/generate-image.ts",
+			"route": "/generate-image",
+			"recommended": false
+		}
+	]
+}

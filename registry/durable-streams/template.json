@@ -1,0 +1,38 @@
+{
+  "$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+  "id": "durable-streams",
+  "provider": "Neon",
+  "title": "Durable Streams server",
+  "description": "Run a resumable streaming API with durable replay, live updates, and sealed history in Object Storage, using @neon/durable-streams.",
+  "categories": ["api", "storage"],
+  "layout": "router",
+  "dependencies": [
+    "@neon/durable-streams@0.0.1",
+    "@neon/functions@0.11.0",
+    "@types/pg@8.23.1",
+    "pg@8.23.1"
+  ],
+  "environment": [
+    {
+      "name": "DURABLE_STREAMS_TOKEN",
+      "description": "A random token of 32–1024 characters, for example from openssl rand -hex 32. Trusted server-side callers send it as Authorization: Bearer <token>. It grants all stream operations within the template's single tenant; keep it out of browsers.",
+      "required": true
+    },
+    {
+      "name": "NEON_REALTIME_URL",
+      "description": "The linked branch's Realtime URL. Enable Realtime, then run neon env pull --service realtime to write it to .env.local. This template forwards it explicitly because deployed Functions do not currently inject Realtime configuration.",
+      "required": true
+    },
+    {
+      "name": "NEON_REALTIME_SECRET",
+      "description": "The linked branch's backend Realtime secret, written by neon env pull --service realtime. Keep it server-side and redeploy after rotating it.",
+      "required": true
+    }
+  ],
+  "features": [
+    "postgres",
+    "realtime",
+    "object-storage",
+    { "id": "function-triggers", "types": ["schedule"] }
+  ]
+}

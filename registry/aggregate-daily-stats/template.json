@@ -1,0 +1,17 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "aggregate-daily-stats",
+	"provider": "Neon",
+	"title": "Roll up daily stats in Postgres",
+	"description": "On a schedule, roll the previous day's orders into a daily_stats table with an idempotent upsert, and serve date ranges from that table.",
+	"categories": ["observability", "api"],
+	"layout": "router",
+	"dependencies": ["@hono/zod-validator@0.9.1", "@neon/functions@0.11.0", "@types/pg@8.23.1", "hono@4.13.18", "pg@8.23.1", "zod@4.6.7"],
+	"environment": [
+		{
+			"name": "STATS_FUNCTION_TOKEN",
+			"description": "A random token of at least 32 characters, for example from openssl rand -hex 32, that callers send as Authorization: Bearer <token> to GET /stats and POST /rollup. Neon Function URLs are public, so the function requires it."
+		}
+	],
+	"features": ["postgres", { "id": "function-triggers", "types": ["schedule"] }]
+}

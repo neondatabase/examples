@@ -1,0 +1,258 @@
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  color: #022c22;
+  background: #ecfdf5;
+  font-synthesis: none;
+  color-scheme: light dark;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 704px;
+  margin: 0 auto;
+  padding: 72px 24px 48px;
+}
+header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.eyebrow {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #047857;
+}
+h1 {
+  margin: 4px 0 12px;
+  font-size: clamp(36px, 7vw, 48px);
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+.subtitle {
+  margin: 12px 0 28px;
+  color: #52525b;
+  line-height: 1.6;
+}
+#status {
+  color: #71717a;
+  font-size: 13px;
+  white-space: nowrap;
+  padding-bottom: 16px;
+}
+#status[data-state='live'] {
+  color: #047857;
+}
+button,
+input {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid #10b981;
+  outline-offset: 3px;
+}
+#add {
+  display: flex;
+  gap: 8px;
+}
+#title {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid #022c2233;
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: white;
+  color: inherit;
+}
+.primary {
+  border: 0;
+  border-radius: 12px;
+  background: #10b981;
+  color: #022c22;
+  padding: 12px 16px;
+  font-weight: 750;
+}
+.primary:hover {
+  background: #34d399;
+}
+.filters {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid #022c221a;
+  margin: 28px 0 0;
+  padding-bottom: 12px;
+}
+.filters button {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 8px 13px;
+  font-size: 14px;
+  color: #52525b;
+}
+.filters button[aria-pressed='true'] {
+  background: #d1fae5;
+  color: #065f46;
+  font-weight: 700;
+}
+#tasks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.task {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid #022c221a;
+  min-height: 57px;
+  padding: 14px 2px;
+}
+.task label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  cursor: pointer;
+}
+.task input {
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: #10b981;
+}
+.task-title {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.task.done .task-title {
+  text-decoration: line-through;
+  color: #71717a;
+}
+.delete {
+  border: 0;
+  padding: 6px;
+  background: transparent;
+  color: #71717a;
+  font-size: 13px;
+}
+.delete:hover {
+  color: #b91c1c;
+}
+.error {
+  color: #b91c1c;
+  background: #fef2f2;
+  border-radius: 12px;
+  padding: 12px;
+  line-height: 1.5;
+}
+.error:empty {
+  display: none;
+}
+.empty {
+  text-align: center;
+  color: #71717a;
+  padding: 48px 16px;
+}
+.empty strong {
+  display: block;
+  margin-bottom: 8px;
+  color: #3f3f46;
+  font-size: 17px;
+}
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 20px;
+}
+.pager button,
+#retry {
+  border: 1px solid #022c2233;
+  border-radius: 10px;
+  background: white;
+  color: inherit;
+  padding: 9px 14px;
+}
+#loading,
+#page-label {
+  font-size: 13px;
+  color: #71717a;
+}
+.scroll-footer {
+  text-align: center;
+  padding: 24px 0;
+  min-height: 80px;
+}
+#sentinel {
+  height: 1px;
+}
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 480px) {
+  main {
+    padding: 40px 16px;
+  }
+  #add {
+    gap: 6px;
+  }
+  .primary {
+    padding: 12px;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    background: #09090b;
+    color: #f4f4f5;
+  }
+  .eyebrow,
+  #status[data-state='live'] {
+    color: #34d399;
+  }
+  .subtitle {
+    color: #a1a1aa;
+  }
+  #title,
+  .pager button,
+  #retry {
+    background: #18181b;
+    border-color: #3f3f46;
+  }
+  .filters,
+  .task {
+    border-color: #27272a;
+  }
+  .filters button {
+    color: #a1a1aa;
+  }
+  .filters button[aria-pressed='true'] {
+    background: #052e26;
+    color: #6ee7b7;
+  }
+  .empty strong {
+    color: #d4d4d8;
+  }
+  .error {
+    background: #450a0a;
+    color: #fca5a5;
+  }
+}

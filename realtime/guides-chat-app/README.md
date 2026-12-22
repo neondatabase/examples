@@ -55,6 +55,8 @@ Create the tables and add the support bot to channel 2:
 npm run db:setup
 ```
 
+`db:setup` creates `messages` and `channel_members` only if they don't exist, and leaves existing tables as they are. Other examples also use a `messages` table with different columns, so if the branch already has one, link a new Neon project instead.
+
 Run the Hono API and the Vite dev server:
 
 ```bash

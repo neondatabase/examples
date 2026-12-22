@@ -1,0 +1,20 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "export-csv",
+	"provider": "Neon",
+	"title": "Export a user's rows as CSV",
+	"description": "Let a signed-in user download their own rows as CSV. Small exports come back directly, and large ones are written to Object Storage with a download link.",
+	"categories": ["auth", "storage"],
+	"layout": "router",
+	"dependencies": [
+		"@aws-sdk/client-s3@3.1156.0",
+		"@aws-sdk/s3-request-presigner@3.1156.0",
+		"@neon/functions@0.11.0",
+		"@types/pg@8.23.1",
+		"hono@4.13.18",
+		"jose@6.2.12",
+		"pg@8.23.1"
+	],
+	"environment": [],
+	"features": ["postgres", "auth", "object-storage"]
+}

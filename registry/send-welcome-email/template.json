@@ -1,0 +1,23 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "send-welcome-email",
+	"provider": "Neon",
+	"title": "Send a welcome email with Resend",
+	"description": "Handle the Managed Better Auth user.created webhook, send one welcome email per user through Resend, and record each send in Postgres.",
+	"categories": ["email", "auth"],
+	"layout": "router",
+	"dependencies": ["@neon/functions@0.11.0", "@types/pg@8.23.1", "hono@4.13.18", "pg@8.23.1", "resend@6.35.0"],
+	"environment": [
+		{
+			"name": "RESEND_API_KEY",
+			"description": "An API key from resend.com/api-keys with permission to send email.",
+			"required": true
+		},
+		{
+			"name": "WELCOME_EMAIL_FROM",
+			"description": "A verified sender address for the welcome email, for example \"Acme <hello@example.com>\" (quote it in .env.local).",
+			"required": true
+		}
+	],
+	"features": ["auth", "postgres"]
+}

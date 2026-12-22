@@ -1,0 +1,39 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "show-live-notifications",
+	"provider": "Neon",
+	"title": "Show live notifications with Realtime",
+	"description": "Insert notifications in Postgres and push them to each signed-in user's open app with Neon Realtime. Marking one as read removes it from the live list without a refresh.",
+	"categories": [
+		"websocket",
+		"auth"
+	],
+	"layout": "router",
+	"dependencies": [
+		"@hono/zod-validator@0.9.1",
+		"@neon/functions@0.11.0",
+		"@neon/realtime@0.2.2",
+		"@types/pg@8.23.1",
+		"hono@4.13.18",
+		"jose@6.2.12",
+		"pg@8.23.1",
+		"zod@4.6.7"
+	],
+	"environment": [
+		{
+			"name": "NEON_REALTIME_SECRET",
+			"description": "The Realtime secret for this branch. Run neon realtime enable, then neon env pull --service postgres --service realtime before the first deploy. Neon doesn't inject it into functions, so the function reads it from its own environment.",
+			"required": true
+		},
+		{
+			"name": "NOTIFY_FUNCTION_TOKEN",
+			"description": "A random token of at least 32 characters, for example from openssl rand -hex 32, that your backend sends as Authorization: Bearer <token> to POST /notify. Neon Function URLs are public, so the route requires it.",
+			"required": true
+		}
+	],
+	"features": [
+		"realtime",
+		"postgres",
+		"auth"
+	]
+}
