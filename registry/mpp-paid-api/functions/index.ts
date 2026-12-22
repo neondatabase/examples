@@ -10,8 +10,7 @@
  * HTML payment page; API clients get the JSON 402 problem.
  *
  * Replay protection must survive restarts and be shared by every instance,
- * so it uses Store.postgres when Neon injects DATABASE_URL. Without it, one
- * process's memory has to do.
+ * so it uses Store.postgres on the Neon-injected DATABASE_URL.
  */
 
 import { attachDatabasePool } from "@neon/functions";
@@ -41,10 +40,8 @@ if (!recipient || !/^0x[a-fA-F0-9]{40}$/.test(recipient)) {
 // The check above guarantees the 0x prefix the parameter type wants.
 const payTo = recipient as `0x${string}`;
 
-const pool = process.env.DATABASE_URL
-	? new Pool({ connectionString: process.env.DATABASE_URL, max: 5 })
-	: undefined;
-if (pool) attachDatabasePool(pool);
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
+attachDatabasePool(pool);
 
 const mppx = Mppx.create({
 	methods: [
@@ -55,7 +52,7 @@ const mppx = Mppx.create({
 			html: true,
 			// Throws in production without a shared store. The pool creates the
 			// backing mppx_store table on first use, so no migration step.
-			store: pool ? Store.postgres(pool) : Store.memory(),
+			store: Store.postgres(pool),
 			testnet: true,
 		}),
 	],
@@ -75,7 +72,7 @@ app.get("/", (c) =>
 		payments: {
 			testnet: true,
 			buyerQuickstart: "https://mpp.dev/quickstart/client",
-			note: "The buyer needs Tempo testnet OUSD. Replay protection uses Lakebase Postgres when DATABASE_URL is set.",
+			note: "The buyer needs Tempo testnet OUSD. Replay protection uses Lakebase Postgres.",
 		},
 	}),
 );

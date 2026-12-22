@@ -140,6 +140,5 @@ CREATE TABLE IF NOT EXISTS mppx_store (
 
 - A Neon Function URL is public. `/` is free, and only `/resource` requires payment.
 - A retried `GET` with the same Credential recovers the stored receipt once, so a network retry doesn't charge twice. A third use of the same Credential is rejected with `402 credential_replayed`.
-- Without `DATABASE_URL` the function falls back to in-process replay protection, which is fine for local development but not for multiple instances.
 - `@modelcontextprotocol/sdk` is pinned because `mppx` lists it as an optional peer for its MCP transport. The Functions bundler resolves every import in the module graph, so the bundle fails without it even though this template only serves HTTP.
 - Keep `MPP_SECRET_KEY` out of logs and transcripts. Rotating it invalidates unexpired Challenges, which is safe to do between requests.
