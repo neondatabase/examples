@@ -4,7 +4,6 @@ import type { LiveQuerySnapshot, LiveQueryState } from "@neon/realtime/client";
 import type { Message } from "../backend/schema";
 import { fetchSealedMessages } from "./api";
 import { client } from "./client";
-import { renewBeforeExpiry } from "./renewal";
 
 const list = document.querySelector<HTMLUListElement>("#messages")!;
 const statusLine = document.querySelector<HTMLParagraphElement>("#status")!;
@@ -13,15 +12,14 @@ const statusLine = document.querySelector<HTMLParagraphElement>("#status")!;
 const channelId = 2;
 
 const sealedQuery = await fetchSealedMessages(channelId);
-const subscription = client.subscribe(sealedQuery);
-const stopRenewing = renewBeforeExpiry(subscription, sealedQuery, () =>
-  fetchSealedMessages(channelId),
-);
+const subscription = client.subscribe(sealedQuery, {
+  sealer: { seal: () => fetchSealedMessages(channelId) },
+});
+subscription.autoRenew();
 
 subscription.onChange(render);
 
 window.addEventListener("beforeunload", () => {
-  stopRenewing();
   subscription.unsubscribe();
   client.close();
 });

@@ -40,9 +40,8 @@ let mutationError: string | undefined;
 
 let client: RealtimeClient | undefined;
 let subscription: MaterializedLiveQuerySubscription<Todo> | undefined;
-let stopRenewal: (() => void) | undefined;
 try {
-  ({ client, subscription, stopRenewal } = await subscribeToTodos());
+  ({ client, subscription } = await subscribeToTodos());
 } catch {
   status.textContent = "error";
   setStatusColor("error");
@@ -108,7 +107,6 @@ if (subscription) {
 }
 
 window.addEventListener("beforeunload", () => {
-  stopRenewal?.();
   subscription?.unsubscribe();
   client?.close();
 });
@@ -116,45 +114,15 @@ window.addEventListener("beforeunload", () => {
 async function subscribeToTodos(): Promise<{
   client: RealtimeClient;
   subscription: MaterializedLiveQuerySubscription<Todo>;
-  stopRenewal: () => void;
 }> {
-  let authorization = await authorizeTodos();
+  const authorization = await authorizeTodos();
   const client = createRealtimeClient({ url: authorization.websocketUrl });
-  const subscription = client.subscribe(authorization.query);
-  let refreshTimer: number | undefined;
-
+  const subscription = client.subscribe(authorization.query, {
+    sealer: { seal: async () => (await authorizeTodos()).query },
+  });
   subscription.onChange((snapshot) => updateFromRealtime(snapshot));
-  scheduleRenewal();
-
-  return {
-    client,
-    subscription,
-    stopRenewal: () => clearTimeout(refreshTimer),
-  };
-
-  function scheduleRenewal(): void {
-    clearTimeout(refreshTimer);
-    const delay = Math.max(
-      0,
-      authorization.query.expiresAt - Date.now() - 10_000,
-    );
-    refreshTimer = window.setTimeout(renew, delay);
-  }
-
-  async function renew(): Promise<void> {
-    try {
-      authorization = await authorizeTodos();
-      await subscription.renew(authorization.query);
-      streamError = undefined;
-      showError();
-      scheduleRenewal();
-    } catch (cause) {
-      streamError =
-        cause instanceof Error ? cause.message : "Authorization refresh failed";
-      showError();
-      refreshTimer = window.setTimeout(renew, 1_000);
-    }
-  }
+  subscription.autoRenew();
+  return { client, subscription };
 }
 
 function updateFromRealtime(snapshot: LiveQuerySnapshot<Todo>): void {

@@ -8,7 +8,7 @@
 
 A framework-free todo app built with TypeScript, raw SQL, and Neon Realtime.
 The browser uses the low-level Realtime client directly, renders DOM elements
-without a UI framework, and renews its short-lived query capability explicitly.
+without a UI framework, and uses the shared subscription layer to renew its short-lived query capability.
 
 ## Set up Neon
 
@@ -58,7 +58,7 @@ through Neon Realtime.
 The backend keeps `NEON_REALTIME_SECRET` private. It seals a raw SQL query and
 returns only the sealed query and public WebSocket URL to the browser. The
 browser creates a low-level subscription with `createRealtimeClient()`, renews
-the sealed query before it expires, and waits for each mutation's transaction
+the sealed query automatically through `autoRenew()`, and waits for each mutation's transaction
 ID before dropping its optimistic state.
 
 This demo does not authenticate its API routes; add authorization before
