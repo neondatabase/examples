@@ -6,7 +6,7 @@ This template is a pay-per-request JSON API that runs as a [Neon Function](https
 - [`mppx`](https://www.npmjs.com/package/mppx), the official MPP TypeScript SDK, returns `402 Payment Required` with a payment Challenge, verifies the Credential the buyer retries with, and attaches a `Payment-Receipt` header to the paid response.
 - [`pg`](https://node-postgres.com) backs [`Store.postgres`](https://mpp.dev/sdk/typescript/core/Store.postgres), so every instance sees consumed credentials. Neon injects `DATABASE_URL` from the linked branch.
 
-The template is API-only by default: API clients get a JSON `402` problem document. A browser gets an HTML payment page instead, because the charge method sets `html: true`.
+The template is meant for API clients and agents, which get a JSON `402` problem document. Browsers are a rare case: `mppx` can also render an HTML payment page that hands off to Tempo Wallet, because the charge method sets `html: true`.
 
 ## Scaffold it
 
