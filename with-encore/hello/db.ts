@@ -1,6 +1,3 @@
-import { SQLDatabase } from "encore.dev/storage/sqldb";
+import { Database } from '@encore.dev/sdk/storage/postgres';
 
-export const db = new SQLDatabase("hello", {
-  migrations: "./migrations",
-});
-
+export const db = new Database('hello', { migrations: './migrations' });
