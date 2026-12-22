@@ -10,14 +10,16 @@ This example runs a small Express API with the [Encore Cloud SDK v2](https://enc
 
 ## Run locally
 
-Install [Node.js](https://nodejs.org/) 22.18 or later, Git, the [Encore CLI](https://encore.dev/docs/installation), OpenSSL and curl. Download the example into a new directory.
+Install [Node.js](https://nodejs.org/) 22.18 or later, Git, the [Encore CLI v2](https://encore.dev/docs/installation), OpenSSL and curl.
+
+Start in the `with-encore` directory of this checkout. To work in a separate repository for deployment, copy just this directory, including `.gitignore`, before installing dependencies. Check that you have [the Express routes](./hello/hello.ts), [the gateway](./api/encore.gateway.json) and [the migration](./hello/migrations/1_create_table.up.sql).
 
 ```bash
-npx degit neondatabase/examples/with-encore ./with-encore
-cd with-encore
 npm install
 npm test
 ```
+
+`npm test` type-checks the service. Use the requests below to check it against Postgres.
 
 Generate a local bearer token for the sample API. Keep this terminal open for the test requests.
 
@@ -36,11 +38,15 @@ Encore starts Postgres locally, creates the `hello` database and applies the mig
 
 ## Check the API
 
-In the first terminal, use the local gateway. If Encore prints a different port, use it here.
+In the first terminal, use the local gateway. Replace `4000` if Encore prints a different port.
 
 ```bash
-BASE=http://localhost:4000/api
+BASE=http://api.localhost:4000
 curl -i "$BASE/messages"
+curl -i "$BASE/messages" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"text":" "}'
 curl -i "$BASE/messages" \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
@@ -49,22 +55,66 @@ curl -fsS "$BASE/messages" -H "Authorization: Bearer $TOKEN"
 curl -fsS "$BASE/version" -H "Authorization: Bearer $TOKEN"
 ```
 
-The first request returns `401`. The next one returns `201` with the new message. Find the same ID in the list and check the Postgres version.
+Expect `401` without a token and `400` for blank text. A valid message returns `201` with an ID. Find that ID in the list and check that `/version` returns the Postgres version.
 
 ## Use Lakebase Postgres on Neon
 
-1. Put the app in its own Git repository. If you used `degit`, run `git init` first. Keep `secrets.user.toml` out of Git. Run `encore auth login` and `encore platform link`, then follow the prompts to link your repository. Commit the app, including the migration and manifests.
-2. Create a [Neon API key](https://console.neon.tech/app/settings/api-keys). In the [Encore dashboard](https://app.encore.dev), open your app, go to **App Settings > Integrations > Neon**, and connect your account. Paste the key only in the dashboard.
-3. In **Environments > Create Environment**, select your compute provider and region. To run in your own [AWS account](https://encore.dev/docs/platform/deploy/aws) or [Google Cloud project](https://encore.dev/docs/platform/deploy/gcp), connect it first. Select **Neon database** for the database. Pick **New Neon project** or **Branch from Neon project** for an isolated test. Importing an existing branch runs migrations against its data.
-4. Choose manual deployment and create an environment named `neon-test`. Generate a separate token for this environment in the first terminal.
+Start in a standalone Git repository for this app. If you copied the example into a new directory, run `git init` there first. Review `git status` and confirm that `secrets.user.toml` is ignored. The following commands create a Platform app, add the `encore` Git remote and record the app ID in `encore.app.json`.
 
 ```bash
-TOKEN=$(openssl rand -hex 32)
-printf %s "$TOKEN" | encore secret set --env neon-test hello.ApiToken
+encore auth login
+encore platform link --name neon-encore
+git add .gitignore encore.app.json api hello package.json package-lock.json tsconfig.json
+git commit -m "Add the messages API and its migration"
 ```
 
-Push the commit to the linked remote and deploy it to `neon-test`. Set `BASE` to the deployed gateway URL without the local `/api` prefix. Repeat the three authenticated requests with the new token and verify the inserted row on the selected Neon branch. Your local rows stay on your machine.
+1. In the [Encore dashboard](https://app.encore.dev), open the app. Under **App Settings > Integrations > Neon**, select **Connect Account** and enter a [Neon API key](https://console.neon.tech/app/settings/api-keys). Keep the key out of your code.
+2. In **Environments > Create Environment**, name the environment `neon-test` and select manual deployment. Choose a compute provider and region. To run the gateway and Express service in your own [AWS account](https://encore.dev/docs/platform/deploy/aws) or [Google Cloud project](https://encore.dev/docs/platform/deploy/gcp), connect it first. You can leave other infrastructure under Terraform management.
+3. Select **Neon database**. For a fresh database, choose **New Neon project**. To test against a copy, choose **Branch from Neon project** and select the source project and branch. Use a source without a conflicting `messages` table. **Import Neon branch** would run migrations on the existing branch itself.
+4. Create the environment. Check the deployment triggers before pushing. If the default `staging` environment deploys from the first branch you push, switch it to manual for this test to avoid a second deployment. Compute and Neon usage can incur charges.
 
-This sample uses one shared token. Add per-user authentication and authorization before serving real user data. Delete test resources you no longer need to avoid ongoing charges.
+Generate a separate token for the new environment. If the dashboard shows a draft under **Config > Pending changes**, commit it before deploying.
 
-For a project with an existing router or Neon client, follow the [integration guide](https://neon.com/docs/guides/encore) to keep them in place.
+```bash
+NEON_TOKEN=$(openssl rand -hex 32)
+printf %s "$NEON_TOKEN" | encore secret set --env neon-test hello.ApiToken
+```
+
+Push the commit, deploy it to `neon-test` and wait for the rollout. Encore applies the migration to the selected Neon database. Local rows stay on your machine.
+
+```bash
+git push encore HEAD:refs/heads/main
+encore deploy new --env neon-test --commit HEAD --wait
+encore env list
+```
+
+### Verify the deployed write
+
+Copy the HTTPS URL of the `api` gateway for `neon-test` into `DEPLOYED` without a trailing slash. Use the same terminal where you set `NEON_TOKEN`. Send a unique value so a row copied from the parent branch can't be mistaken for this write.
+
+```bash
+DEPLOYED='https://your-gateway.example.com'
+MARKER="neon-test-$(openssl rand -hex 8)"
+curl -i "$DEPLOYED/messages" \
+  -H "Authorization: Bearer $NEON_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d "{\"text\":\"$MARKER\"}"
+curl -fsS "$DEPLOYED/messages" -H "Authorization: Bearer $NEON_TOKEN"
+curl -fsS "$DEPLOYED/version" -H "Authorization: Bearer $NEON_TOKEN"
+```
+
+Copy the `id` and `text` from the `201` response. In the [Neon Console](https://console.neon.tech), open the SQL Editor for the **new branch** used by `neon-test` and select the `hello` database. Verify the branch under **Environments > neon-test > Infrastructure** if needed. Replace both sample values below with the returned values.
+
+```sql
+SELECT id, text, created_at
+FROM messages
+WHERE id = 42 AND text = 'neon-test-0123456789abcdef';
+```
+
+Expect exactly one row. If there are none, compare the gateway URL, branch and database before retrying. Each successful POST creates a new row.
+
+This sample uses a shared token. Add per-user authentication and authorization before serving real user data.
+
+Delete test environments and branches you no longer need. Check for shared data first.
+
+For an existing application, you can [use your current framework](https://encore.dev/docs/frameworks) and keep an existing Neon client. The [Neon integration settings](https://encore.dev/docs/platform/infrastructure/neon) apply to databases declared with the SDK. Choose one migration tool per schema.
