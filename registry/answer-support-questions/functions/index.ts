@@ -22,7 +22,7 @@ import TurndownService from "turndown";
 import { Agent, fetch as pinnedFetch, type Response as FetchResponse } from "undici";
 import { z } from "zod";
 
-const CHAT_MODEL = "gpt-5-mini";
+const CHAT_MODEL = "gpt-5-4-mini";
 const EMBEDDING_MODEL = "qwen3-embedding-0-6b";
 const EMBEDDING_DIMENSIONS = 1024;
 const QUERY_INSTRUCTION =
