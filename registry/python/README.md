@@ -13,16 +13,17 @@ neon link
 neon functions new python
 ```
 
-The CLI writes `functions/python/pyproject.toml` and `functions/python/main.py`, locks the project's dependencies with `uv lock`, and declares the function in `neon.ts` with its runtime and app:
+The CLI writes `functions/python/pyproject.toml` and `functions/python/main.py`, locks the project's dependencies with `uv lock`, and declares the function in `neon.ts` with its runtime:
 
 ```ts
 python: {
   name: "Python function",
   source: "./functions/python",
   runtime: "python314",
-  entrypoint: "main:app",
 },
 ```
+
+The app is `main:app`, the default entrypoint, so `neon.ts` doesn't list it.
 
 Add dependencies with `uv add` in `functions/python`, which keeps `uv.lock` current. A deploy installs exactly what `uv.lock` pins.
 

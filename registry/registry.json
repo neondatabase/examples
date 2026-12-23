@@ -78,6 +78,14 @@
 			"categories": ["first-party"]
 		},
 		{
+			"id": "rest-api-postgres-python",
+			"provider": "Neon",
+			"title": "REST API with FastAPI and Postgres",
+			"description": "Run a CRUD REST API on Neon Functions in Python with FastAPI, psycopg, and Lakebase Postgres.",
+			"path": "rest-api-postgres-python/template.json",
+			"categories": ["first-party"]
+		},
+		{
 			"id": "image-generation",
 			"provider": "Neon",
 			"title": "AI image generation API",
@@ -200,11 +208,27 @@
 			"categories": ["first-party"]
 		},
 		{
+			"id": "openai-agents-python",
+			"provider": "Neon",
+			"title": "OpenAI Agents SDK starter for Python",
+			"description": "Stream replies from a tool-using agent, hand requests off between agents, and return structured output with the OpenAI Agents SDK for Python on Neon AI Gateway.",
+			"path": "openai-agents-python/template.json",
+			"categories": ["first-party"]
+		},
+		{
 			"id": "google-adk",
 			"provider": "Neon",
 			"title": "Fact-checking agent with Google ADK",
 			"description": "Send a claim to a Google ADK agent that verifies it with Google Search on Gemini and returns a verdict and its sources through Neon AI Gateway.",
 			"path": "google-adk/template.json",
+			"categories": ["first-party"]
+		},
+		{
+			"id": "google-adk-python",
+			"provider": "Neon",
+			"title": "Fact-checking agent with Google ADK for Python",
+			"description": "Send a claim to a Python Google ADK agent that verifies it with Google Search on Gemini and returns a verdict and its sources through Neon AI Gateway.",
+			"path": "google-adk-python/template.json",
 			"categories": ["first-party"]
 		},
 		{
@@ -379,11 +403,27 @@
 			"categories": ["first-party"]
 		},
 		{
+			"id": "scrape-web-page-python",
+			"provider": "Neon",
+			"title": "Get a web page as Markdown with FastAPI",
+			"description": "Fetch a URL from a Python function, extract the readable article with its title and main image as Markdown, and optionally save it to Postgres. Requires a Managed Better Auth JWT.",
+			"path": "scrape-web-page-python/template.json",
+			"categories": ["first-party"]
+		},
+		{
 			"id": "receive-webhooks",
 			"provider": "Neon",
 			"title": "Receive webhooks and store them in Postgres",
 			"description": "Verify HMAC-signed webhooks, store each delivery once in Postgres, process it after the response, and replay stored events.",
 			"path": "receive-webhooks/template.json",
+			"categories": ["first-party"]
+		},
+		{
+			"id": "receive-webhooks-python",
+			"provider": "Neon",
+			"title": "Receive webhooks with FastAPI and Postgres",
+			"description": "Verify HMAC-signed webhooks in Python, store each delivery once in Postgres, process it after the response, and replay stored events.",
+			"path": "receive-webhooks-python/template.json",
 			"categories": ["first-party"]
 		},
 		{
@@ -424,7 +464,7 @@
 			"title": "Roll up daily stats in Postgres",
 			"description": "On a schedule, roll the previous day's orders into a daily_stats table with an idempotent upsert, and serve date ranges from that table.",
 			"path": "aggregate-daily-stats/template.json",
-			"categories": ["observability", "api"]
+			"categories": ["first-party"]
 		},
 		{
 			"id": "delete-old-data",
@@ -440,6 +480,14 @@
 			"title": "Export a user's rows as CSV",
 			"description": "Let a signed-in user download their own rows as CSV. Small exports come back directly, and large ones are written to Object Storage with a download link.",
 			"path": "export-csv/template.json",
+			"categories": ["first-party"]
+		},
+		{
+			"id": "export-csv-python",
+			"provider": "Neon",
+			"title": "Export a user's rows as CSV with FastAPI",
+			"description": "Let a signed-in user download their own rows as CSV from a Python function. Small exports come back directly, and large ones are written to Object Storage with a download link.",
+			"path": "export-csv-python/template.json",
 			"categories": ["first-party"]
 		},
 		{

@@ -1,0 +1,14 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "rest-api-postgres-python",
+	"provider": "Neon",
+	"title": "REST API with FastAPI and Postgres",
+	"description": "Run a CRUD REST API on Neon Functions in Python with FastAPI, psycopg, and Lakebase Postgres.",
+	"categories": ["api"],
+	"layout": "router",
+	"runtime": "python314",
+	"entrypoint": "main:app",
+	"files": ["pyproject.toml", "main.py"],
+	"environment": [],
+	"features": ["postgres"]
+}
