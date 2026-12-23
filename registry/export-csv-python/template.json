@@ -1,0 +1,14 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "export-csv-python",
+	"provider": "Neon",
+	"title": "Export a user's rows as CSV with FastAPI",
+	"description": "Let a signed-in user download their own rows as CSV from a Python function. Small exports come back directly, and large ones are written to Object Storage with a download link.",
+	"categories": ["auth", "storage"],
+	"layout": "router",
+	"runtime": "python314",
+	"entrypoint": "main:app",
+	"files": ["pyproject.toml", "main.py"],
+	"environment": [],
+	"features": ["postgres", "auth", "object-storage"]
+}

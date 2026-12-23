@@ -1,0 +1,14 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "openai-agents-python",
+	"provider": "Neon",
+	"title": "OpenAI Agents SDK starter for Python",
+	"description": "Stream replies from a tool-using agent, hand requests off between agents, and return structured output with the OpenAI Agents SDK for Python on Neon AI Gateway.",
+	"categories": ["ai", "agents"],
+	"layout": "router",
+	"runtime": "python314",
+	"entrypoint": "main:app",
+	"files": ["pyproject.toml", "main.py"],
+	"environment": [],
+	"features": ["ai-gateway"]
+}

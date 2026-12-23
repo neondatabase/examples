@@ -1,0 +1,25 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "receive-webhooks-python",
+	"provider": "Neon",
+	"title": "Receive webhooks with FastAPI and Postgres",
+	"description": "Verify HMAC-signed webhooks in Python, store each delivery once in Postgres, process it after the response, and replay stored events.",
+	"categories": ["api"],
+	"layout": "router",
+	"runtime": "python314",
+	"entrypoint": "main:app",
+	"files": ["pyproject.toml", "main.py"],
+	"environment": [
+		{
+			"name": "WEBHOOK_SECRET",
+			"description": "The signing secret that the sender gives you for this endpoint. The function checks each delivery's X-Hub-Signature-256 header against it. GitHub uses this format. For other senders, change the sender settings at the top of the function's main.py.",
+			"required": true
+		},
+		{
+			"name": "WEBHOOK_REPLAY_TOKEN",
+			"description": "A random token of at least 32 characters, for example from openssl rand -hex 32, that callers send as Authorization: Bearer <token> to POST /replay. Neon Function URLs are public, so the route requires it.",
+			"required": true
+		}
+	],
+	"features": ["postgres"]
+}

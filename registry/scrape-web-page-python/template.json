@@ -1,0 +1,14 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "scrape-web-page-python",
+	"provider": "Neon",
+	"title": "Get a web page as Markdown with FastAPI",
+	"description": "Fetch a URL from a Python function, extract the readable article with its title and main image as Markdown, and optionally save it to Postgres. Requires a Managed Better Auth JWT.",
+	"categories": ["api", "auth"],
+	"layout": "router",
+	"runtime": "python314",
+	"entrypoint": "main:app",
+	"files": ["pyproject.toml", "main.py"],
+	"environment": [],
+	"features": ["auth", "postgres"]
+}
