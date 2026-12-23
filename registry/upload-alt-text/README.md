@@ -13,9 +13,9 @@ neon link
 neon functions new upload-alt-text
 ```
 
-The CLI writes `functions/uploadalttext/index.ts`, declares the function in `neon.ts`, and installs the template's dependencies.
+The CLI writes `functions/uploadalttext/index.ts`, declares the function in `neon.ts`, and installs the template's dependencies. With Neon CLI 9.14.0 or later, it also enables AI Gateway and declares the `uploads` bucket and the `describe-uploads` trigger there, so there's nothing to add.
 
-Enable AI Gateway and declare the bucket that users upload to:
+On an older CLI, enable AI Gateway and declare the bucket yourself:
 
 ```bash
 neon config add ai-gateway

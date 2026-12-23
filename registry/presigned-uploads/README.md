@@ -11,15 +11,15 @@ neon link
 neon functions new presigned-uploads
 ```
 
-The CLI writes `functions/presigneduploads/index.ts`, declares the function in `neon.ts`, and installs the template's dependencies.
+The CLI writes `functions/presigneduploads/index.ts`, declares the function in `neon.ts`, and installs the template's dependencies. With Neon CLI 9.14.0 or later, it also declares the private `uploads` bucket there, so there's nothing to add.
 
-Create the bucket the template expects:
+On an older CLI, declare the bucket yourself:
 
 ```bash
 neon config add bucket uploads
 ```
 
-You can also add the `buckets` block to the `neon.ts` that `neon functions new` created:
+Or add the `buckets` block to the `neon.ts` that `neon functions new` created:
 
 ```ts
 buckets: {
