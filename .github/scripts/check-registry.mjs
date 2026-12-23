@@ -4,11 +4,13 @@
 // For each template in registry/registry.json:
 //   - its folder, `template.json` id, and registry entry agree, and no template folder is unlisted
 //   - `registry.json` and `template.json` match the schemas in registry/schemas/
-//   - every module it names exists, and every `<module>.neon.ts` sits next to a module it ships
+//   - every module it names exists (for a python314 template, every file in `files`), and every
+//     `<module>.neon.ts` sits next to a module it ships
 //   - `neon functions new <id> --all-operations` scaffolds it into an empty project, which also
 //     reads each `<module>.neon.ts` and validates `template.json` against the schema neon.com
 //     serves, as every CLI does
-//   - the `neon.ts` that scaffold writes loads with `@neon/config`
+//   - the `neon.ts` that scaffold writes loads with `@neon/config`, and declares a python314
+//     template's function with that runtime
 //
 // Runtime: Node 20.19 or later, or Bun. npm installs the checker's own dependencies into a temporary
 // directory, through whatever registry npm is configured for.
@@ -30,8 +32,8 @@ import { pathToFileURL } from "node:url";
 const DEPENDENCIES = [
   "ajv@8.20.0",
   "ajv-formats@3.0.1",
-  "@neon/config@1.14.8",
-  "@neon/config-runtime@1.13.0",
+  "@neon/config@1.19.0",
+  "@neon/config-runtime@1.18.0",
 ];
 const MIN_CLI = [9, 14, 0];
 
@@ -89,9 +91,14 @@ function installDependencies(dir) {
 
 const load = (dir, specifier) => import(pathToFileURL(path.join(dir, "node_modules", specifier)).href);
 
-/** The modules a template ships: each operation's source, or `functions/index.ts` without operations. */
-const modulesOf = (template) =>
-  template.operations?.length ? template.operations.map((op) => op.source) : ["functions/index.ts"];
+/**
+ * The modules a template ships: each operation's source, or `functions/index.ts` without
+ * operations. A python314 template ships the files it lists instead.
+ */
+const modulesOf = (template) => {
+  if (template.runtime === "python314") return (template.files ?? []).map((file) => `functions/${file}`);
+  return template.operations?.length ? template.operations.map((op) => op.source) : ["functions/index.ts"];
+};
 
 async function main() {
   const only = process.argv.slice(2);
@@ -184,7 +191,11 @@ async function main() {
           for (const v of unset) process.env[v.name] = "check-registry";
           try {
             const { config } = await loadConfigFromFile({ path: path.join(project, "neon.ts") });
-            if (Object.keys(config.functions ?? {}).length === 0) problems.push("the scaffolded neon.ts declares no function");
+            const declared = Object.values(config.functions ?? {});
+            if (declared.length === 0) problems.push("the scaffolded neon.ts declares no function");
+            if (template.runtime === "python314" && !declared.every((fn) => fn.runtime === "python314")) {
+              problems.push('the scaffolded neon.ts does not declare the function with runtime: "python314"');
+            }
           } catch (error) {
             problems.push(`the scaffolded neon.ts does not load: ${error instanceof Error ? error.message : error}`);
           } finally {
