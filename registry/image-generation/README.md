@@ -13,16 +13,16 @@ neon link
 neon functions new image-generation --slug imagegeneration
 ```
 
-The CLI writes `functions/imagegeneration/index.ts` and declares the function in `neon.ts`.
+The CLI writes `functions/imagegeneration/index.ts` and declares the function in `neon.ts`. With Neon CLI 9.14.0 or later, it also enables AI Gateway and declares the private `images` bucket there, so there's nothing to add.
 
-Enable AI Gateway and declare the private `images` bucket:
+On an older CLI, enable AI Gateway and declare the bucket yourself:
 
 ```bash
 neon config add ai-gateway
 neon config add bucket images
 ```
 
-You can also add both to `neon.ts`:
+Or add both to `neon.ts`:
 
 ```ts
 import { defineConfig } from "@neon/config/v1";
