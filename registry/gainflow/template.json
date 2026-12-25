@@ -1,0 +1,40 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "gainflow",
+	"provider": "Gainflow",
+	"title": "Gainflow web and brand data",
+	"description": "Read any web page or PDF as Markdown, and get a company's logo, colors, and fonts from its domain with Gainflow.",
+	"categories": ["ai-infrastructure", "api"],
+	"layout": "router",
+	"dependencies": ["gainflow-ai@0.13.3"],
+	"environment": [
+		{
+			"name": "GAINFLOW_API_KEY",
+			"description": "A Gainflow API key, from app.gainflow.ai/api-keys. Each call spends the account's credits. Keep it on the server.",
+			"required": true
+		},
+		{
+			"name": "GAINFLOW_FUNCTION_TOKEN",
+			"description": "A random token of at least 32 characters, for example from openssl rand -hex 32, that callers send as Authorization: Bearer <token>. Neon Function URLs are public, so the function requires it.",
+			"required": true
+		}
+	],
+	"operations": [
+		{
+			"id": "web-scrape",
+			"title": "Read a web page",
+			"description": "POST { url } to get a page or PDF as Markdown, with its title. Set maxAgeSec to 0 to skip the cache.",
+			"source": "functions/web-scrape.ts",
+			"route": "/web-scrape",
+			"recommended": true
+		},
+		{
+			"id": "brand-lookup",
+			"title": "Look up a brand",
+			"description": "POST { domain } to get the company's name, logos, colors, fonts, and social links.",
+			"source": "functions/brand-lookup.ts",
+			"route": "/brand-lookup",
+			"recommended": true
+		}
+	]
+}
