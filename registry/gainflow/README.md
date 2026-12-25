@@ -53,7 +53,7 @@ Call the URL that `neon dev` prints. The default is `http://localhost:8787/`. To
 curl -s http://localhost:8787/web-scrape \
   -H "authorization: Bearer $GAINFLOW_FUNCTION_TOKEN" \
   -H 'content-type: application/json' \
-  -d '{"url":"https://neon.com/docs/introduction"}'
+  -d '{"url":"https://neon.com/pricing"}'
 ```
 
 The answer is `{ url, title, markdown, isTruncated, fetchedAt, request_id }`. `url` is the address after redirects, and `isTruncated` is `true` when the page was longer than about 20,000 tokens. The page can come from a copy up to 24 hours old. Send `"maxAgeSec": 0` to read it now.
