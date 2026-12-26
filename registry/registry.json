@@ -517,6 +517,15 @@
 			"description": "Run a message-layer messaging and coordination API on Neon Functions with Lakebase Postgres, Object Storage, Realtime, and resumable Durable Streams replay.",
 			"path": "message-layer/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "mcp-readonly-sql",
+			"provider": "AutoMate AI",
+			"title": "Read-only SQL for agents over MCP",
+			"description": "An MCP server that lets an agent query your own tables with SQL and nothing more. It refuses to run on a role that can write, and returns an error instead of a cut-off result.",
+			"path": "mcp-readonly-sql/template.json",
+			"categories": ["community"],
+			"website": "https://automate-ai.live/"
 		}
 	]
 }
