@@ -1,0 +1,29 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "mcp-readonly-sql",
+	"provider": "AutoMate AI",
+	"title": "Read-only SQL for agents over MCP",
+	"description": "An MCP server that lets an agent query your own tables with SQL and nothing more. It refuses to run on a role that can write, and returns an error instead of a cut-off result.",
+	"categories": ["mcp"],
+	"layout": "router",
+	"dependencies": [
+		"@modelcontextprotocol/server@2.3.1",
+		"@types/pg@8.23.1",
+		"hono@4.13.28",
+		"pg@8.23.1",
+		"zod@4.6.7"
+	],
+	"environment": [
+		{
+			"name": "READONLY_DATABASE_URL",
+			"description": "Connection string of a role that can only read, from neon roles create --access read_only. The function refuses to query with a role that can write, such as neondb_owner.",
+			"required": true
+		},
+		{
+			"name": "MCP_API_KEY",
+			"description": "MCP clients send this random token as Authorization: Bearer <token>, and you can generate it with openssl rand -hex 32. The function requires it because its URL is public.",
+			"required": true
+		}
+	],
+	"features": ["postgres"]
+}
