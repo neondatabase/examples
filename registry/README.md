@@ -5,7 +5,6 @@ The templates for `neon functions new` moved to
 Changes to this folder are not accepted.
 
 This copy stays because `neon` 8.11.0 to 9.3.2 download template files from it.
-`https://neon.com/functions/registry/registry.json` serves the index in this folder, so the templates
-those versions list are the ones they can install. `neon` 9.4.0 and later read
-`neondatabase/registry` first. This folder will be deleted when the older versions are no longer in
-use.
+`https://neon.com/functions/registry/registry.json` serves the index in this folder, so those
+versions don't list templates that aren't here. `neon` 9.4.0 and later read `neondatabase/registry`
+first. This folder will be deleted when the older versions are no longer in use.
