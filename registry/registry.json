@@ -310,6 +310,14 @@
 			"categories": ["first-party"]
 		},
 		{
+			"id": "lakebase-vector-memory",
+			"provider": "Neon",
+			"title": "Semantic memory with lakebase_vector",
+			"description": "Chunk and embed text with Neon AI Gateway, then recall it with lakebase_ann vector search, sphere similarity thresholds, and namespace prefiltering in Lakebase Postgres.",
+			"path": "lakebase-vector-memory/template.json",
+			"categories": ["first-party"]
+		},
+		{
 			"id": "lakebase-search-memory",
 			"provider": "Neon",
 			"title": "Hybrid memory with Lakebase Search",
