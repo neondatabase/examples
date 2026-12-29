@@ -16,7 +16,7 @@
     "@hono/zod-validator": "^0.9.1",
     "@neon/config": "^1.18.2",
     "@neon/env": "^2.1.31",
-    "@neon/realtime": "^0.3.0",
+    "@neon/realtime": "^0.3.1",
     "@neon/realtime-drizzle": "^0.3.0",
     "@neon/realtime-react": "^0.3.0",
     "dotenv": "^18.0.5",
