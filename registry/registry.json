@@ -517,6 +517,16 @@
 			"description": "Run a message-layer messaging and coordination API on Neon Functions with Lakebase Postgres, Object Storage, Realtime, and resumable Durable Streams replay.",
 			"path": "message-layer/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "gainflow",
+			"provider": "Gainflow",
+			"title": "Gainflow web and brand data",
+			"description": "Read any web page or PDF as Markdown, and get a company's logo, colors, and fonts from its domain with Gainflow.",
+			"path": "gainflow/template.json",
+			"categories": ["community"],
+			"logo": "https://gainflow.ai/icon.svg",
+			"website": "https://gainflow.ai/"
 		}
 	]
 }
