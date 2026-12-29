@@ -1,0 +1,30 @@
+{
+  "name": "with-elysia",
+  "description": "Elysia API with schema validation and OpenAPI docs, backed by Neon Postgres and Drizzle ORM, deployed as a Neon Function.",
+  "private": true,
+  "scripts": {
+    "check": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "dev": "neon dev",
+    "deploy": "neon deploy --env .env.local",
+    "endpoint": "neon functions get todos"
+  },
+  "type": "module",
+  "dependencies": {
+    "@elysia/openapi": "^1.4.17",
+    "@neon/config": "^1.20.1",
+    "@neon/env": "^2.2.2",
+    "@neon/functions": "^0.12.1",
+    "dotenv": "^16.4.5",
+    "drizzle-orm": "^0.45.2",
+    "elysia": "^1.4.34",
+    "pg": "^8.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.11.10",
+    "drizzle-kit": "^0.31.10",
+    "typescript": "^5.6.3"
+  }
+}
