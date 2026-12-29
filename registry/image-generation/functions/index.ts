@@ -9,7 +9,7 @@ import { neon } from "@neon/ai-sdk-provider";
 import { streamText } from "ai";
 
 const BUCKET = "images";
-const MODEL = "gpt-5-mini";
+const MODEL = "gpt-5-4-mini";
 const IMAGE_MODEL = "gpt-image-2";
 const IMAGE_CONTENT_TYPE = "image/jpeg";
 const IMAGE_EXTENSION = "jpg";

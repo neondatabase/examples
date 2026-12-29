@@ -9,7 +9,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { Pool } from "pg";
 import { z } from "zod";
 
-const MODEL = "gpt-5-mini";
+const MODEL = "gpt-5-4-mini";
 
 const DAILY_REQUESTS_PER_USER = 50;
 const MAX_OUTPUT_TOKENS = 4_000;

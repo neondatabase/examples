@@ -9,7 +9,7 @@ import { z } from "zod";
 // The SDK exports traces to OpenAI with OPENAI_API_KEY; this template uses the gateway only.
 setTracingDisabled(true);
 
-const MODEL = "gpt-5-mini";
+const MODEL = "gpt-5-4-mini";
 
 // Change this schema to extract the fields your app needs.
 const ContactSchema = z.object({

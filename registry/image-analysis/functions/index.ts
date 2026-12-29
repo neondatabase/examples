@@ -2,7 +2,7 @@ import { neon } from "@neon/ai-sdk-provider";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 
-const MODEL = "gpt-5-mini";
+const MODEL = "gpt-5-4-mini";
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 const analysisSchema = z.object({

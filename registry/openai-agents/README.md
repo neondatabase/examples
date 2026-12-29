@@ -89,7 +89,7 @@ The response looks like this:
     "email": "ada@example.com",
     "joinedAt": "2026-01-04"
   },
-  "model": "gpt-5-mini"
+  "model": "gpt-5-4-mini"
 }
 ```
 
@@ -112,7 +112,7 @@ Function URLs are public, and this template doesn't add authentication, so anyon
 
 ## Customize
 
-- **Model.** Every module sets `MODEL = "gpt-5-mini"`. You can use any tool-calling model from the [AI Gateway catalog](https://neon.com/docs/ai-gateway/overview#available-models).
+- **Model.** Every module sets `MODEL = "gpt-5-4-mini"`. You can use any tool-calling model from the [AI Gateway catalog](https://neon.com/docs/ai-gateway/overview#available-models).
 - **Chat tool.** Edit `rollDice` in `chat.ts`, or replace it with a tool that reads your own data.
 - **Triage agents.** Edit the instructions and `handoffs` in `triage.ts`.
 - **Structured output.** Edit `ContactSchema` in `extract.ts`. The module passes the schema as `outputType`, so the SDK validates the final output before it reaches your code.
