@@ -517,6 +517,14 @@
 			"description": "Run a message-layer messaging and coordination API on Neon Functions with Lakebase Postgres, Object Storage, Realtime, and resumable Durable Streams replay.",
 			"path": "message-layer/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "primitive-forecast",
+			"provider": "Primitive Systems",
+			"title": "Recover a stock forecast with Postgres and Primitive",
+			"description": "Save a forecast request in Lakebase Postgres, run the calculation on Primitive, and recover its run ID after a lost response.",
+			"path": "primitive-forecast/template.json",
+			"categories": ["community"]
 		}
 	]
 }

@@ -1,0 +1,38 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "primitive-forecast",
+	"provider": "Primitive Systems",
+	"title": "Recover a stock forecast with Postgres and Primitive",
+	"description": "Save a forecast request in Lakebase Postgres, run the calculation on Primitive, and recover its run ID after a lost response.",
+	"categories": [
+		"workflow",
+		"api"
+	],
+	"layout": "router",
+	"dependencies": [
+		"@neon/functions@0.11.0",
+		"@primitivesystemsdev/sdk@0.2.0",
+		"@types/pg@8.23.1",
+		"pg@8.23.1"
+	],
+	"environment": [
+		{
+			"name": "FORECAST_TOKEN",
+			"description": "Random private token of at least 32 characters for the single server calling this function. Generate with openssl rand -hex 32.",
+			"required": true
+		},
+		{
+			"name": "JOBS_API_URL",
+			"description": "Trusted Primitive API origin for the inventory job, https://primitivesystems.dev.",
+			"required": true
+		},
+		{
+			"name": "JOBS_API_KEY",
+			"description": "A project key scoped to read and run for the project containing the inventory job. Keep this separate from FORECAST_TOKEN.",
+			"required": true
+		}
+	],
+	"features": [
+		"postgres"
+	]
+}
