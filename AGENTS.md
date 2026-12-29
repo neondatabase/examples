@@ -54,7 +54,7 @@ Also type-check the template: run its `typecheck` or `check` script when `packag
 
 ### Exercise the real flow
 
-A `GET /` proves the Function starts, not that the template works. Run what the README promises, and both the local and deployed runs are required, because they can differ: `with-graphql` worked under `neon dev` and failed deployed until `graphql-yoga` was imported before `hono`.
+A `GET /` proves the Function starts, not that the template works. Run what the README promises, and both the local and deployed runs are required, because they can differ: `with-graphql` worked under `neon dev` and failed deployed until Yoga got the runtime's `Response` through `fetchAPI`.
 
 - Triggers: cause the event. Upload a file for a storage trigger. For a schedule, wait for it to run and read the result.
 - Webhooks: sign a test event yourself. For Stripe, put a placeholder `STRIPE_WEBHOOK_SECRET` in `.env.local`, deploy with `--env .env.local`, and sign payloads with `Stripe.webhooks.generateTestHeaderString`. Send a duplicate and a bad signature too.

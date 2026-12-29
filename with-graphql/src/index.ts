@@ -1,4 +1,3 @@
-// Import graphql-yoga before hono. In the other order, the deployed function rejects Yoga's responses.
 import { createSchema, createYoga } from 'graphql-yoga';
 import { Hono } from 'hono';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -59,7 +58,12 @@ const schema = createSchema({
   },
 });
 
-const yoga = createYoga({ schema, graphqlEndpoint: '/graphql' });
+const yoga = createYoga({
+  schema,
+  graphqlEndpoint: '/graphql',
+  // Yoga defaults to its own Response class, which a deployed function rejects.
+  fetchAPI: { Response },
+});
 
 const app = new Hono();
 
