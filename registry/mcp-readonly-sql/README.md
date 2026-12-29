@@ -25,6 +25,8 @@ Postgres does, in three places. The function never tries to recognize a dangerou
 
 A result that's too long is an error and not the first 200 rows. An agent given part of a table will happily add it up and report the total.
 
+Values come back as Postgres prints them. JSON would round a long id inside `jsonb`, drop microseconds and turn `NaN` into `null`. Only booleans and small integers are converted, so `jsonb` arrives as a string.
+
 ## Scaffold it
 
 Install the latest Neon CLI, then create the function from the registry:
