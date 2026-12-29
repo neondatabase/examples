@@ -365,3 +365,17 @@ templates:
       repo: examples
       ref: main
       subdir: with-stripe-webhooks
+  - id: elysia
+    title: "Elysia REST API"
+    description: "An Elysia REST API on Neon Functions with schema validation and OpenAPI docs, backed by Lakebase Postgres via Drizzle."
+    tools:
+      - Elysia
+      - Drizzle
+    services:
+      - Postgres
+      - Functions
+    source:
+      owner: neondatabase
+      repo: examples
+      ref: main
+      subdir: with-elysia
