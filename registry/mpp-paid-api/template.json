@@ -1,0 +1,30 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "mpp-paid-api",
+	"provider": "Neon",
+	"title": "Paid API with MPP and Hono",
+	"description": "Charge per request in testnet OUSD on Tempo with the Master Payment Protocol (mppx), with payment replay protection shared through Lakebase Postgres.",
+	"categories": ["api", "payments"],
+	"layout": "router",
+	"dependencies": [
+		"@modelcontextprotocol/sdk@1.32.3",
+		"@neon/functions@0.11.0",
+		"@types/pg@8.23.1",
+		"hono@4.13.13",
+		"mppx@0.23.5",
+		"pg@8.23.1"
+	],
+	"environment": [
+		{
+			"name": "MPP_SECRET_KEY",
+			"description": "Random hex string that signs payment challenges. Generate one with: openssl rand -hex 32",
+			"required": true
+		},
+		{
+			"name": "MPP_RECIPIENT",
+			"description": "A Tempo wallet address (0x...) that receives the payments.",
+			"required": true
+		}
+	],
+	"features": ["postgres"]
+}

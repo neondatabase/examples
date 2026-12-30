@@ -517,6 +517,14 @@
 			"description": "Run a message-layer messaging and coordination API on Neon Functions with Lakebase Postgres, Object Storage, Realtime, and resumable Durable Streams replay.",
 			"path": "message-layer/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "mpp-paid-api",
+			"provider": "Neon",
+			"title": "Paid API with MPP and Hono",
+			"description": "Charge per request in testnet OUSD on Tempo with the Master Payment Protocol (mppx), with payment replay protection shared through Lakebase Postgres.",
+			"path": "mpp-paid-api/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
