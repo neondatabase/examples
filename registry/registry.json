@@ -517,6 +517,14 @@
 			"description": "Run a message-layer messaging and coordination API on Neon Functions with Lakebase Postgres, Object Storage, Realtime, and resumable Durable Streams replay.",
 			"path": "message-layer/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "refresh-embeddings",
+			"provider": "Neon",
+			"title": "Refresh embeddings on a schedule",
+			"description": "On a schedule, embed the rows in a documents table that are new or changed since the last run with Neon AI Gateway, and keep the vectors next to them in Lakebase Postgres for search.",
+			"path": "refresh-embeddings/template.json",
+			"categories": ["first-party"]
 		}
 	]
 }
