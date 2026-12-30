@@ -38,17 +38,20 @@ async function verifyToken(token: string | undefined): Promise<User | null> {
 const sockets = new Set<WebSocket>();
 let lastId: number | null = null;
 
+// Runs before the first socket opens, so a message sent right after connecting is newer than lastId.
+async function setLastId() {
+  if (lastId !== null) return;
+  const [latest] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .orderBy(desc(messages.id))
+    .limit(1);
+  // Another connection can get here first, and its socket still needs everything after its id.
+  lastId ??= latest?.id ?? 0;
+}
+
 async function pushNewMessages() {
-  if (sockets.size === 0) return;
-  if (lastId === null) {
-    const [latest] = await db
-      .select({ id: messages.id })
-      .from(messages)
-      .orderBy(desc(messages.id))
-      .limit(1);
-    lastId = latest?.id ?? 0;
-    return;
-  }
+  if (sockets.size === 0 || lastId === null) return;
   const newMessages = await db
     .select()
     .from(messages)
@@ -73,6 +76,7 @@ app.use('/', async (c, next) => {
   const user = await verifyToken(c.req.query('token'));
   if (!user) return c.text('Unauthorized', 401);
   c.set('user', user);
+  await setLastId();
   return next();
 });
 
