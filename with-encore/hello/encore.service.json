@@ -1,0 +1,12 @@
+{
+  "name": "hello",
+  "lang": "typescript",
+  "entry": "hello.ts",
+  "api": {
+    "specs": [{ "name": "hello", "type": "http", "prefix": "/" }],
+    "expose": [
+      { "gateway": "api", "path": "/messages" },
+      { "gateway": "api", "path": "/version" }
+    ]
+  }
+}

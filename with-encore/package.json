@@ -1,17 +1,19 @@
 {
-  "name": "neon-encore-example",
-  "description": "Encore.ts application connected to Neon Postgres.",
+  "name": "with-encore",
+  "description": "An Express API with the Encore Cloud SDK and Neon Postgres.",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "encore run",
-    "test": "encore test"
+    "test": "tsc --noEmit"
   },
   "dependencies": {
-    "encore.dev": "^1.53.0"
+    "@encore.dev/sdk": "^2.0.6",
+    "express": "^5.2.1"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "@types/node": "^22.0.0",
-    "typescript": "^5.6.0"
+    "typescript": "^5.9.3"
   }
 }

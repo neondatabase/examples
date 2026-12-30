@@ -1,10 +1,10 @@
 node_modules/
 dist/
-.encore/
+/.encore/*
+!/.encore/migration/
+secrets.user.toml
+secrets.test.user.toml
+*.user.config.*
+.env*
 *.log
 .DS_Store
-
-encore.gen.go
-encore.gen.cue
-/.encore
-/encore.gen
