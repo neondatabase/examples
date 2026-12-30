@@ -74,6 +74,7 @@ export function Chat({ userName }: { userName: string }) {
         timer = setTimeout(connect, Math.min(1000 * 2 ** retry++, 15000));
         return;
       }
+      if (closed) return;
       const ws = new WebSocket(`${WS_URL}?token=${encodeURIComponent(token)}`);
       wsRef.current = ws;
       ws.onopen = () => {
