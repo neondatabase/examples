@@ -80,7 +80,8 @@ export function Chat({ userName }: { userName: string }) {
       ws.onopen = () => {
         retry = 0;
         setConnected(true);
-        catchUp(ws);
+        // The function only pushes messages sent while the socket is open. History has the rest.
+        loadHistory().catch(console.error);
       };
       ws.onmessage = (event) => addMessages([normalize(JSON.parse(event.data))]);
       ws.onclose = () => {
@@ -88,18 +89,6 @@ export function Chat({ userName }: { userName: string }) {
         if (!closed) timer = setTimeout(connect, Math.min(1000 * 2 ** retry++, 15000));
       };
       ws.onerror = () => ws.close();
-    }
-
-    // The function only pushes messages sent while the socket is open. History has the rest.
-    async function catchUp(ws: WebSocket) {
-      while (ws.readyState === WebSocket.OPEN) {
-        try {
-          return await loadHistory();
-        } catch (error) {
-          console.error(error);
-          await new Promise((resolve) => setTimeout(resolve, 3000));
-        }
-      }
     }
 
     connect();
