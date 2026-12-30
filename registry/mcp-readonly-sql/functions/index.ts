@@ -13,11 +13,16 @@ const connectionString = process.env.READONLY_DATABASE_URL?.replace("sslmode=req
 const apiKey = process.env.MCP_API_KEY;
 
 // What the connected role could do besides reading. An owner's connection string fails here, and
-// so does a role created in the Neon Console, which can write to every table.
+// so does a role created in the Neon Console, which can write to every table. A query can also switch
+// roles with set_config('role', ...), so a membership that would give it more than it has fails too.
 const FIND_EXTRA_POWERS = `
 	SELECT 'it is a superuser' AS power FROM pg_roles WHERE rolname = current_user AND rolsuper
 	UNION ALL
 	SELECT 'it bypasses row-level security' FROM pg_roles WHERE rolname = current_user AND rolbypassrls
+	UNION ALL
+	SELECT 'it can switch to the role ' || rolname FROM pg_roles
+	WHERE rolname <> current_user AND pg_has_role(oid, 'MEMBER')
+	  AND (rolsuper OR rolbypassrls OR NOT pg_has_role(oid, 'USAGE'))
 	UNION ALL
 	SELECT 'it can write to ' || c.oid::regclass FROM pg_class c
 	JOIN pg_namespace n ON n.oid = c.relnamespace

@@ -19,7 +19,7 @@ Every request to `/mcp` must send `Authorization: Bearer <MCP_API_KEY>`.
 
 Postgres does, in three places. The function never tries to recognize a dangerous query by its text.
 
-- **The role.** The function connects with `READONLY_DATABASE_URL`, not `DATABASE_URL`. Before each call it asks Postgres what the role can do. If the role can write to any table, both tools return an error that says so. `neondb_owner` and roles created in the Neon Console fail this check.
+- **The role.** The function connects with `READONLY_DATABASE_URL`, not `DATABASE_URL`. Before each call it asks Postgres what the role can do. If the role can write to any table, or switch to a role with more access than its own, both tools return an error that says so. `neondb_owner` and roles created in the Neon Console fail this check.
 - **The transaction.** Each query runs inside `BEGIN READ ONLY`. A `SECURITY DEFINER` function that writes fails here, even though the role may call it.
 - **The cursor.** The query is wrapped in `DECLARE CURSOR`, which accepts one `SELECT` or `VALUES` and nothing else.
 
@@ -102,6 +102,7 @@ npx add-mcp https://<function-url>/mcp \
 ## Before you point it at production
 
 - The agent can read everything the role can, and whoever runs the agent sees it. Keep password hashes, tokens and personal data out of the grants.
+- A query can change session settings. Row-level security that reads one, such as `current_setting('app.tenant')`, doesn't hold back the agent.
 - Everyone with the token shares one role. For per-user access, start from the `mcp-oauth` template.
 - A heavy query can hold a connection for 5 seconds. On a busy database, point `READONLY_DATABASE_URL` at a [read replica](https://neon.com/docs/introduction/read-replicas) or a branch.
 - The limits are constants at the top of `index.ts`.
