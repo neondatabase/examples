@@ -38,20 +38,25 @@ export function Chat({ userName }: { userName: string }) {
   const wsRef = useRef<WebSocket | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
-  function addMessage(msg: Message) {
-    setMessages((prev) =>
-      prev.some((m) => m.id === msg.id) ? prev : [...prev, msg],
-    );
+  // History and live messages overlap and can arrive in any order.
+  function addMessages(added: Message[]) {
+    setMessages((prev) => {
+      const missing = added.filter((m) => !prev.some((p) => p.id === m.id));
+      if (missing.length === 0) return prev;
+      return [...prev, ...missing].sort((a, b) => a.id - b.id);
+    });
   }
 
-  // Load history once from the Next.js backend.
+  async function loadHistory() {
+    const res = await fetch("/api/messages");
+    if (!res.ok) throw new Error(`Loading messages failed: ${res.status}`);
+    const data = (await res.json()) as { messages: Record<string, unknown>[] };
+    addMessages(data.messages.map(normalize));
+  }
+
+  // Show history before the WebSocket connects.
   useEffect(() => {
-    fetch("/api/messages")
-      .then((r) => r.json())
-      .then((d: { messages: Record<string, unknown>[] }) =>
-        setMessages(d.messages.map(normalize)),
-      )
-      .catch(() => {});
+    loadHistory().catch(console.error);
   }, []);
 
   // Connect to the Neon Function WebSocket, reconnecting with backoff.
@@ -69,13 +74,16 @@ export function Chat({ userName }: { userName: string }) {
         timer = setTimeout(connect, Math.min(1000 * 2 ** retry++, 15000));
         return;
       }
+      if (closed) return;
       const ws = new WebSocket(`${WS_URL}?token=${encodeURIComponent(token)}`);
       wsRef.current = ws;
       ws.onopen = () => {
         retry = 0;
         setConnected(true);
+        // The function only pushes messages sent while the socket is open. History has the rest.
+        loadHistory().catch(console.error);
       };
-      ws.onmessage = (event) => addMessage(normalize(JSON.parse(event.data)));
+      ws.onmessage = (event) => addMessages([normalize(JSON.parse(event.data))]);
       ws.onclose = () => {
         setConnected(false);
         if (!closed) timer = setTimeout(connect, Math.min(1000 * 2 ** retry++, 15000));
