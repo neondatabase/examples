@@ -1,0 +1,16 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "lakebase-vector-memory",
+	"provider": "Neon",
+	"title": "Semantic memory with lakebase_vector",
+	"description": "Chunk and embed text with Neon AI Gateway, then recall it with lakebase_ann vector search, sphere similarity thresholds, and namespace prefiltering in Lakebase Postgres.",
+	"categories": ["ai"],
+	"layout": "router",
+	"dependencies": [
+		"@neon/functions@0.11.0",
+		"@types/pg@8.23.1",
+		"openai@7.55.0",
+		"pg@8.23.1"
+	],
+	"features": ["lakebase-search", "ai-gateway", "postgres"]
+}
