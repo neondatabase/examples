@@ -517,6 +517,17 @@
 			"description": "Run a message-layer messaging and coordination API on Neon Functions with Lakebase Postgres, Object Storage, Realtime, and resumable Durable Streams replay.",
 			"path": "message-layer/template.json",
 			"categories": ["first-party"]
+		},
+		{
+			"id": "hopscotch",
+			"provider": "Hopscotch",
+			"title": "Call models from many providers with Hopscotch",
+			"description": "Call Hopscotch's OpenAI-compatible LLM router from a Neon Function: chat completions and embeddings on pinned provider/model ids such as z-ai/glm-5.3 and cohere/embed-english-v3.0, the model list, and the API key's spend.",
+			"path": "hopscotch/template.json",
+			"categories": ["community"],
+			"logo": "https://hopscotchlabs.ai/brand/hopscotch-mark-ink.svg",
+			"logoDark": "https://hopscotchlabs.ai/brand/hopscotch-mark-bone.svg",
+			"website": "https://hopscotchlabs.ai/"
 		}
 	]
 }

@@ -1,0 +1,56 @@
+{
+	"$schema": "https://neon.com/functions/registry/schemas/template.schema.json",
+	"id": "hopscotch",
+	"provider": "Hopscotch",
+	"title": "Call models from many providers with Hopscotch",
+	"description": "Call Hopscotch's OpenAI-compatible LLM router from a Neon Function: chat completions and embeddings on pinned provider/model ids such as z-ai/glm-5.3 and cohere/embed-english-v3.0, the model list, and the API key's spend.",
+	"categories": ["ai-infrastructure"],
+	"layout": "router",
+	"dependencies": ["zod@4.6.7"],
+	"environment": [
+		{
+			"name": "HOPSCOTCH_API_KEY",
+			"description": "Your Hopscotch API key from https://platform.hopscotchlabs.ai/keys. Keep it server-side.",
+			"required": true
+		},
+		{
+			"name": "HOPSCOTCH_FUNCTION_TOKEN",
+			"description": "Callers send this random token as Authorization: Bearer <token>. It must be at least 32 characters long, and openssl rand -hex 32 generates one. Neon Function URLs are public, so the function requires it.",
+			"required": true
+		}
+	],
+	"operations": [
+		{
+			"id": "chat",
+			"title": "Run a chat completion",
+			"description": "POST messages and optional model, temperature, top_p, and max_tokens to run a non-streaming completion. The model defaults to z-ai/glm-5.3.",
+			"source": "functions/chat.ts",
+			"route": "/chat",
+			"recommended": true
+		},
+		{
+			"id": "embeddings",
+			"title": "Create embeddings",
+			"description": "POST input (a string or up to 96 strings) and an optional model to get embedding vectors, for example to store in a pgvector column. The model defaults to cohere/embed-english-v3.0 (1024 dimensions).",
+			"source": "functions/embeddings.ts",
+			"route": "/embeddings",
+			"recommended": false
+		},
+		{
+			"id": "models",
+			"title": "List models",
+			"description": "GET the pinned provider/model ids your Hopscotch key can call, from /v1/models, at zero token cost.",
+			"source": "functions/models.ts",
+			"route": "/models",
+			"recommended": true
+		},
+		{
+			"id": "usage",
+			"title": "Show key spend",
+			"description": "GET today's, this week's, and this month's spend for HOPSCOTCH_API_KEY and its limit, from /v1/key/usage.",
+			"source": "functions/usage.ts",
+			"route": "/usage",
+			"recommended": false
+		}
+	]
+}
